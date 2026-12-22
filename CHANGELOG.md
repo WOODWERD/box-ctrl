@@ -2,6 +2,9 @@
 
 What changed in each version of [Box Ctrl](https://woodwerd.github.io/box-ctrl/), newest first. Versions are x-numbers while Box Ctrl is a public beta.
 
+## x0.1.15 · 2026-12-21
+- The icon library moves to Icon Ctrl's Print set x0.0.12: 264 icons. New is a Hardware group for a fastener box, with bolts, nuts, washers, nails, staples, rivets, wall anchors, pins, springs, cable ties and hose clamps. The screw, nut and hardware icons move into it from Consumables. Screws, Machine screw and Self-drilling screw are redrawn with the head square to the shank. No key changed, so saved boxes keep their icons.
+
 ## x0.1.14 · 2026-12-21
 - The icon library moves to Icon Ctrl's Print set x0.0.11: 237 icons. New is a Photo and video group for a camera box, with a camera, lenses, a drone, tripods and heads, gimbals, lights and microphones among them. Also new is a Radio group for two-way and amateur radio, with handheld, mobile and base radios, antennas, coax cable, a power supply and a Morse key. Every icon your lists already use is unchanged.
 
