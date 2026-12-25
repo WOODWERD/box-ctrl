@@ -63,13 +63,33 @@ export const OTHER = 'other';
 // Spelled as each maker writes its name online (BX-R39)
 export const MAKERS = [['festool', 'Festool', 'Green', '#002B49'], ['milwaukee', 'Milwaukee', 'Red'], ['dewalt', 'DEWALT', 'Gold'], ['bosch', 'Bosch', 'Blue'], ['makita', 'Makita', 'Teal']];
 const HAND_MAKERS = [{ id: 'wera', name: 'Wera', color: hex('Black'), text: '#00A884' }, { id: 'knipex', name: 'Knipex', color: '#E2001A' }];
+// Fasteners get used up and restocked by size; Hardware is bought for a job (BX-R39)
+const ADDED_GROUPS = [['fastener', 'Fasteners', 'Purple'], ['hardware', 'Hardware', 'Forest']];
 const makerGroup = ([id, name, colour, text]) => ({ id, name, color: hex(colour), ...(text ? { text } : {}) });
 export const startGroups = () => [
   ...MAKERS.map(makerGroup), ...HAND_MAKERS.map((g) => ({ ...g })),
   { id: 'power', name: 'Power tools', color: hex('Steel') }, { id: 'hand', name: 'Hand tools', color: hex('Black') },
-  { id: 'consumable', name: 'Consumables', color: hex('Sand') }, { id: 'kit', name: 'Kits', color: hex('Charcoal') },
+  { id: 'consumable', name: 'Consumables', color: hex('Sand') }, ...ADDED_GROUPS.map(([id, name, colour]) => ({ id, name, color: hex(colour) })),
+  { id: 'kit', name: 'Kits', color: hex('Charcoal') },
   { id: OTHER, name: 'Other', color: hex('Stone') },
 ];
+
+// BX-R179: a list saved before x0.1.16 gains Fasteners and Hardware once. The list keeps groupsRev, so removing one is final.
+export const GROUPS_REV = 1;
+export function addStartGroups(list) {
+  const added = [];
+  if (list.groupsRev >= GROUPS_REV) return added;
+  const groups = list.groups;
+  for (const [id, name, colour] of ADDED_GROUPS) {
+    if (groups.some((g) => g.id === id || g.name.toLowerCase() === name.toLowerCase())) continue;
+    const want = hex(colour), taken = groups.some((g) => g.color.toUpperCase() === want);
+    const kit = groups.findIndex((g) => g.id === 'kit'), other = groups.findIndex((g) => g.id === OTHER);
+    groups.splice(kit >= 0 ? kit : other >= 0 ? other : groups.length, 0, { id, name, color: taken ? nextColour(groups) : want });
+    added.push(name);
+  }
+  list.groupsRev = GROUPS_REV;
+  return added;
+}
 
 // The group for a catalog entry, added if this list doesn't have one (BX-R103)
 export function groupForEntry(groups, e) {
@@ -444,8 +464,10 @@ export function readList(o) {
     return out;
   });
   if (!groups.some((g) => g.id === OTHER)) groups.push(startGroups().find((g) => g.id === OTHER));
+  const rev = { groups, groupsRev: o.groupsRev >= GROUPS_REV ? GROUPS_REV : 0 }, groupsAdded = addStartGroups(rev);
   const ids = new Set(groups.map((g) => g.id)), i = o.inputs || {};
   return {
+    groupsRev: GROUPS_REV, groupsAdded,
     profile: PROFILES.some((p) => p.id === o.profile) || o.profile === 'custom' ? o.profile : PROFILES[0].id,
     custom: { W: num(o.custom?.W, CUSTOM.W, 120), H: num(o.custom?.H, CUSTOM.H, 25) },
     extraCols: Array.isArray(o.extraCols) ? o.extraCols.map((h) => text(h, 200)).filter(Boolean).slice(0, 200) : [],
@@ -459,7 +481,7 @@ export function readList(o) {
     })),
   };
 }
-export const writeList = (s) => ({ version: 1, extraCols: s.extraCols || [], profile: s.profile, custom: s.custom, mark: s.mark, owner: s.owner, qr: s.qr !== false, prefix: s.prefix, startNo: s.startNo || 1, groups: s.groups, inputs: s.inputs, route: s.route, paper: s.paper, boxes: s.boxes });
+export const writeList = (s) => ({ version: 1, groupsRev: s.groupsRev >= GROUPS_REV ? GROUPS_REV : 0, extraCols: s.extraCols || [], profile: s.profile, custom: s.custom, mark: s.mark, owner: s.owner, qr: s.qr !== false, prefix: s.prefix, startNo: s.startNo || 1, groups: s.groups, inputs: s.inputs, route: s.route, paper: s.paper, boxes: s.boxes });
 
 // A list file needs the acknowledgement only when it brings a logo not already here (BX-R110)
 export const newLogo = (current, incoming) => incoming.kind === 'img' && !(current.kind === 'img' && current.src === incoming.src);
@@ -525,8 +547,10 @@ export function listCommitMessage(base, cur) {
 // BX-R154: three-way merge, field by field. Where both changed the same field, this device's value stays
 // for now and the field is listed for the person to choose (BX-S22).
 export function mergeLists(base, local, remote) {
+  // A base from before BX-R179 gets the same groups, so one removed on the other device stays removed
+  if (base && !(base.groupsRev >= GROUPS_REV)) { base = clone(base); base.groups = base.groups || []; addStartGroups(base); }
   base = base || { boxes: [], groups: [] };
-  const out = {}, conflicts = [];
+  const out = { groupsRev: Math.max(local.groupsRev || 0, remote.groupsRev || 0) }, conflicts = [];
   for (const [kind, key] of LISTS) {
     const B = byKey(base[kind], key), L = byKey(local[kind], key), R = byKey(remote[kind], key), list = [];
     const order = [...(remote[kind] || []).map((x) => x[key]), ...(local[kind] || []).map((x) => x[key]).filter((k) => !R.has(k))];

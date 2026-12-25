@@ -63,6 +63,50 @@ test('contents print solid where 85 % would miss 4.5:1', () => {
   assert.notEqual(c.contentsColour('#000000', '#6CB33F'), '#000000');
 });
 
+// ---------- Fasteners and Hardware (BX-R39, BX-R179) ----------
+const oldList = (groups, boxes = []) => ({ version: 1, groups, boxes });
+const oldGroups = () => c.startGroups().filter((g) => !['fastener', 'hardware'].includes(g.id));
+test('BX-A138 a first open has Fasteners in Purple and Hardware in Forest, before Kits', () => {
+  const g = c.startGroups(), names = g.map((x) => x.name), f = g.find((x) => x.name === 'Fasteners'), h = g.find((x) => x.name === 'Hardware');
+  assert.equal(f.color, '#7A4FA0'); assert.equal(h.color, '#1F6B3F');
+  for (const x of [f, h]) { assert.equal(c.bandText(x), '#FFFFFF'); assert.ok(c.contrast(x.color, c.bandText(x)) >= 4.5); }
+  assert.deepEqual(names.slice(names.indexOf('Consumables'), names.indexOf('Kits') + 1), ['Consumables', 'Fasteners', 'Hardware', 'Kits']);
+});
+test('BX-A139 a list saved before x0.1.16 gains both groups once and its boxes keep their groups', () => {
+  const boxes = Array.from({ length: 16 }, (_, i) => ({ id: `BOX-${i}`, name: 'X', groupId: i % 2 ? 'festool' : 'hand' }));
+  const r = c.readList(oldList(oldGroups(), boxes)), names = r.groups.map((x) => x.name);
+  assert.deepEqual(r.groupsAdded, ['Fasteners', 'Hardware']);
+  assert.deepEqual(names.slice(names.indexOf('Consumables')), ['Consumables', 'Fasteners', 'Hardware', 'Kits', 'Other']);
+  assert.deepEqual(r.boxes.map((b) => b.groupId), boxes.map((b) => b.groupId));
+  assert.equal(c.writeList(r).groupsRev, c.GROUPS_REV);
+  const noKits = c.readList(oldList(oldGroups().filter((g) => g.id !== 'kit'))).groups.map((x) => x.name);
+  assert.deepEqual(noKits.slice(-3), ['Fasteners', 'Hardware', 'Other']);
+});
+test('BX-A140 a group removed after the update is not added back', () => {
+  const r = c.readList(oldList(oldGroups())); delete r.groupsAdded;
+  c.removeGroup(r, 'hardware');
+  const again = c.readList(JSON.parse(JSON.stringify(c.writeList(r))));
+  assert.deepEqual(again.groupsAdded, []);
+  assert.ok(!again.groups.some((g) => g.name === 'Hardware')); assert.ok(again.groups.some((g) => g.name === 'Fasteners'));
+});
+test('BX-A141 a group already named hardware is kept, and a taken colour gives the next unused one', () => {
+  const groups = oldGroups(); groups.splice(2, 0, { id: 'gmine', name: 'hardware', color: '#123456' }, { id: 'gpurple', name: 'Mine', color: '#7A4FA0' });
+  const r = c.readList(oldList(groups)), f = r.groups.find((g) => g.name === 'Fasteners');
+  assert.deepEqual(r.groupsAdded, ['Fasteners']);
+  assert.equal(r.groups.filter((g) => g.name.toLowerCase() === 'hardware').length, 1);
+  assert.deepEqual(r.groups.find((g) => g.id === 'gmine'), { id: 'gmine', name: 'hardware', color: '#123456' });
+  assert.notEqual(f.color, '#7A4FA0'); assert.ok(c.PALETTE.some((p) => p.hex === f.color));
+  assert.equal(r.groups.filter((g) => g.color.toUpperCase() === f.color).length, 1);
+});
+test('BX-E25 a group removed on another device stays removed after a merge with an old base', () => {
+  const base = c.readDoc(oldList(oldGroups())); const old = JSON.parse(JSON.stringify({ ...base, groupsRev: 0, groups: oldGroups() }));
+  const local = c.readDoc(old), remote = JSON.parse(JSON.stringify(local)); remote.groups = remote.groups.filter((g) => g.id !== 'hardware');
+  const m = c.mergeLists(old, local, remote);
+  assert.equal(m.conflicts.length, 0); assert.equal(m.list.groupsRev, c.GROUPS_REV);
+  assert.ok(!m.list.groups.some((g) => g.id === 'hardware')); assert.ok(m.list.groups.some((g) => g.id === 'fastener'));
+  assert.deepEqual(c.readDoc(old).groups, c.readDoc(old).groups);
+});
+
 test('BX-A13 a group colour change reaches its boxes', () => {
   const groups = c.startGroups(), boxes = [box(), box(), box(), box()];
   groups.find((g) => g.id === 'power').color = '#DB011C';

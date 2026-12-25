@@ -16,10 +16,10 @@ const SEARCH_ICON = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><cir
 const iconSvg = (key) => { const i = ICONS[key]; return i ? `<svg class="lic" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${i.f}"/></svg>` : '<svg class="lic none" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14"/></svg>'; };
 
 const start = () => ({
-  profile: c.PROFILES[0].id, custom: { W: 120, H: 25 }, owner: '', qr: true, prefix: 'BOX-', startNo: 1, extraCols: [], groups: c.startGroups(), boxes: c.exampleBoxes(), inputs: { ...c.DEFAULTS }, route: 'liene', paper: 'letter', sel: 0,
+  profile: c.PROFILES[0].id, custom: { W: 120, H: 25 }, owner: '', qr: true, prefix: 'BOX-', startNo: 1, extraCols: [], groups: c.startGroups(), groupsRev: c.GROUPS_REV, boxes: c.exampleBoxes(), inputs: { ...c.DEFAULTS }, route: 'liene', paper: 'letter', sel: 0,
   markTab: 'up', logo: null, textMark: { text: '', frame: 'none' }, iconMark: '',
 });
-const S = { ...start(), examples: true, panel: null, plan: null, fileNote: '', logoNote: '', pending: null, pendingList: null, stored: true, saving: false, tour: null, tourSeen: false, catBrand: 'All' };
+const S = { ...start(), examples: true, panel: null, plan: null, fileNote: '', groupNote: '', logoNote: '', pending: null, pendingList: null, stored: true, saving: false, tour: null, tourSeen: false, catBrand: 'All' };
 const bad = {};
 
 // The one mark in use, from the tab that's selected (BX-R40)
@@ -52,8 +52,8 @@ function restore() {
     S.tourSeen = localStorage.getItem(SEEN) === '1';
     const t = localStorage.getItem(KEY);
     if (!t) { localStorage.setItem(KEY + '.probe', '1'); localStorage.removeItem(KEY + '.probe'); return; }
-    const o = JSON.parse(t), r = c.readList(o);
-    Object.assign(S, r, { examples: !!o.examples });
+    const o = JSON.parse(t), r = c.readList(o), added = r.groupsAdded; delete r.groupsAdded;
+    Object.assign(S, r, { examples: !!o.examples, groupNote: groupsAddedNote(added) });
     applyMark(r.mark);
     if (o.ui) {
       if (['up', 'text', 'icon', 'none'].includes(o.ui.markTab)) S.markTab = o.ui.markTab;
@@ -64,8 +64,10 @@ function restore() {
     if (!S.boxes.length) S.boxes = [c.blankBox(c.nextId([], S.prefix))];
   } catch { S.stored = false; }
 }
+// BX-R179: said once, where the list was updated
+function groupsAddedNote(a) { return a && a.length ? `${a.join(' and ')} ${a.length === 1 ? 'is a new group' : 'are new groups'} in Manage groups. No box changed group. Remove ${a.length === 1 ? 'it' : 'either'} if you don't want it.` : ''; }
 const groupOf = (id) => S.groups.find((g) => g.id === id) || S.groups.find((g) => g.id === c.OTHER);
-function changed() { S.examples = false; S.fileNote = ''; S.undoIds = null; S.tcUndo = null; save(); refresh(); }
+function changed() { S.examples = false; S.fileNote = ''; S.groupNote = ''; S.undoIds = null; S.tcUndo = null; save(); refresh(); }
 
 // ---------- text and images ----------
 const mctx = document.createElement('canvas').getContext('2d');
@@ -410,9 +412,10 @@ function listPanel(p) {
   const tools = el('div', 'tools');
   tools.append(button('key go', 'Replace list', () => {
     const logo = c.newLogo(mark(), r.mark) ? r.mark : null, m = logo ? { kind: 'none' } : r.mark;
-    Object.assign(S, { profile: r.profile, custom: r.custom, owner: r.owner, qr: r.qr, prefix: r.prefix, startNo: r.startNo, extraCols: r.extraCols, groups: r.groups, inputs: r.inputs, route: r.route, paper: r.paper, boxes: r.boxes.length ? r.boxes : [c.blankBox(c.nextId([], r.prefix))], sel: 0, examples: false, panel: null, plan: null });
+    Object.assign(S, { profile: r.profile, custom: r.custom, owner: r.owner, qr: r.qr, prefix: r.prefix, startNo: r.startNo, extraCols: r.extraCols, groups: r.groups, groupsRev: r.groupsRev, inputs: r.inputs, route: r.route, paper: r.paper, boxes: r.boxes.length ? r.boxes : [c.blankBox(c.nextId([], r.prefix))], sel: 0, examples: false, panel: null, plan: null });
     if (!logo) applyMark(m); else { S.markTab = 'up'; S.logo = null; S.pending = { ...logo, white: false }; }
     syncInputs(); renderPanel(); buildList(); changed(); showLogoSpot();
+    if (r.groupsAdded?.length) { S.groupNote = groupsAddedNote(r.groupsAdded); refresh(); }
   }), button('key', 'Cancel', closePanel));
   p.append(el('h3', '', `Replace your list with ${n} box${n === 1 ? '' : 'es'}?`), el('p', 'small', `From ${r.file}. The ${S.boxes.length} box${S.boxes.length === 1 ? '' : 'es'} here now will be gone unless you export them first.`), tools);
 }
@@ -719,6 +722,7 @@ function refresh(keepNote) {
   if (S.ghNote && S.panel !== 'connect') a2.append(strip('bad', 'Tool Ctrl', S.ghNote));
   if (S.tcUndo) a2.append(strip('ok', 'Updated from Tool Ctrl', 'The list now matches Tool Ctrl\'s record.', { label: 'Undo', run: () => { Object.assign(S, S.tcUndo); S.tcUndo = null; buildList(); save(); refresh(); } }));
   if (S.fileNote) a2.append(strip('bad', 'File', S.fileNote));
+  if (S.groupNote && !S.tour) a2.append(strip('ok', 'Groups added', S.groupNote));
   $('examples').hidden = !S.examples;
   $('catalogHint').hidden = !S.examples || S.panel === 'tools';
   $('exportList').disabled = $('exportCsv').disabled = $('openFile').disabled = !!S.tour;
@@ -831,7 +835,7 @@ async function applySync(res, snap) {
 // Puts a list from GitHub into this browser. A logo this browser hasn't accepted waits on BX-S18 (BX-R152).
 async function fromDoc(d) {
   const before = c.docMark(mark());
-  Object.assign(S, { profile: d.profile, custom: d.custom, owner: d.owner, qr: d.qr, prefix: d.prefix, startNo: d.startNo, extraCols: d.extraCols, groups: d.groups, inputs: d.inputs, route: d.route, paper: d.paper, boxes: d.boxes.length ? d.boxes : [c.blankBox(c.nextId([], d.prefix))], examples: false });
+  Object.assign(S, { profile: d.profile, custom: d.custom, owner: d.owner, qr: d.qr, prefix: d.prefix, startNo: d.startNo, extraCols: d.extraCols, groups: d.groups, groupsRev: d.groupsRev, inputs: d.inputs, route: d.route, paper: d.paper, boxes: d.boxes.length ? d.boxes : [c.blankBox(c.nextId([], d.prefix))], examples: false });
   S.sel = Math.min(S.sel, S.boxes.length - 1);
   if (!c.same(before, d.mark)) {
     if (d.mark.kind !== 'img') applyMark(d.mark);
@@ -1086,7 +1090,8 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => refre
 document.querySelectorAll('[data-theme-set]').forEach((b) => b.addEventListener('click', () => refresh(true)));
 addEventListener('resize', () => { clearTimeout(sheetTimer); sheetTimer = setTimeout(() => refresh(true), 120); });
 
-restore(); syncInputs(); buildList(); refresh();
+restore(); if (S.groupNote) save(); // BX-R179: the update is kept, so it's said once
+syncInputs(); buildList(); refresh();
 if (S.gh) syncNow(); // BX-R149: sync when the app opens
 Promise.all(['400 16px Inter', '700 16px Inter'].map((f) => document.fonts.load(f, 'A→↔·'))).then(() => refresh(true)).catch(() => {});
 if (location.hash === '#tutorial') { history.replaceState(null, '', location.pathname); startTour(); }

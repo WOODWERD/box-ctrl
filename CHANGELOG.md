@@ -2,6 +2,10 @@
 
 What changed in each version of [Box Ctrl](https://woodwerd.github.io/box-ctrl/), newest first. Versions are x-numbers while Box Ctrl is a public beta.
 
+## x0.1.16 · 2026-12-24
+- Two new groups for a box of parts: Fasteners, in purple, for screws, nails, bolts, anchors and washers, and Hardware, in dark green, for hinges, slides, pulls, brackets and connectors. A new list starts with both.
+- A list you already have gains the two groups once, the next time it opens. No box changes group. If you remove either one, it stays removed.
+
 ## x0.1.15 · 2026-12-21
 - The icon library moves to Icon Ctrl's Print set x0.0.12: 264 icons. New is a Hardware group for a fastener box, with bolts, nuts, washers, nails, staples, rivets, wall anchors, pins, springs, cable ties and hose clamps. The screw, nut and hardware icons move into it from Consumables. Screws, Machine screw and Self-drilling screw are redrawn with the head square to the shank. No key changed, so saved boxes keep their icons.
 
