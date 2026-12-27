@@ -440,12 +440,17 @@ test('BX-A101 both pages link the main GitHub and the source', () => {
     assert.match(html, /href="https:\/\/github\.com\/WOODWERD\/box-ctrl">Source and issues on GitHub/);
   }
 });
-test('BX-A102 All tools matches the list in Cable Ctrl', () => {
-  const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
-  const print = html.slice(html.indexOf('<h2>Print'), html.indexOf('<h2>Track'));
-  assert.deepEqual([...print.matchAll(/<b>(?:<a [^>]*>)?([^<]+)/g)].map((m) => m[1]), ['Cable Ctrl', 'File Ctrl', 'Box Ctrl']);
-  assert.match(html, /<h2>Track <em>— no board needed<\/em><\/h2>\s*<ul>\s*<li><b><a href="https:\/\/woodwerd.github.io\/tool-ctrl\/">Tool Ctrl<\/a><\/b>/);
-  assert.match(html, /<b>CtrlClock<\/b> <span class="tag">In progress/);
+test('BX-A102 All tools sorts the tools into the toolkit\'s six jobs and marks Box Ctrl', () => {
+  for (const page of ['index.html', 'guide.html']) {
+    const html = readFileSync(new URL(`../site/${page}`, import.meta.url), 'utf8');
+    const menu = html.slice(html.indexOf('<div class="toolmenu'), html.indexOf('</details>', html.indexOf('<div class="toolmenu')));
+    assert.deepEqual([...menu.matchAll(/<h2>([^<]+)/g)].map((m) => m[1]), ['Track it', 'Label it', 'Print it', 'Review it', 'Control it', 'Plan it']);
+    const label = menu.slice(menu.indexOf('<h2>Label it'), menu.indexOf('<h2>Print it'));
+    assert.deepEqual([...label.matchAll(/<b>([^<]+)/g)].map((m) => m[1]), ['Box Ctrl', 'Bin Ctrl', 'File Ctrl', 'Cable Ctrl', 'Icon Ctrl']);
+    assert.deepEqual([...menu.matchAll(/aria-current="page"><b>([^<]+)/g)].map((m) => m[1]), ['Box Ctrl']);
+    assert.match(menu, /<a href="https:\/\/woodwerd\.github\.io\/tool-ctrl\/"><b>Tool Ctrl/);
+    assert.doesNotMatch(menu, /CtrlClock/);
+  }
 });
 
 test('the repo holds no brand colour names', () => {

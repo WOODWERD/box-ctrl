@@ -2,6 +2,9 @@
 
 What changed in each version of [Box Ctrl](https://woodwerd.github.io/box-ctrl/), newest first. Versions are x-numbers while Box Ctrl is a public beta.
 
+## x0.1.17 · 2026-12-27
+- The All WOODWERD tools menu now sorts the tools by what you want to do: track, label, print, review, control or plan. It's in larger type, and it adds Trace Ctrl, Grid Ctrl, WOODWERD Loop, Redline Ctrl and the Support-free library.
+
 ## x0.1.16 · 2026-12-24
 - Two new groups for a box of parts: Fasteners, in purple, for screws, nails, bolts, anchors and washers, and Hardware, in dark green, for hinges, slides, pulls, brackets and connectors. A new list starts with both.
 - A list you already have gains the two groups once, the next time it opens. No box changes group. If you remove either one, it stays removed.
