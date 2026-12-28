@@ -2,6 +2,9 @@
 
 What changed in each version of [Box Ctrl](https://woodwerd.github.io/box-ctrl/), newest first. Versions are x-numbers while Box Ctrl is a public beta.
 
+## x0.1.20 · 2026-12-27
+- The All WOODWERD tools menu lists Know Tools, guides to using hand tools correctly.
+
 ## x0.1.19 · 2026-12-27
 - The All WOODWERD tools menu lists Tool Profiles, the shared library of tool profiles.
 
