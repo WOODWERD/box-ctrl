@@ -2,6 +2,9 @@
 
 What changed in each version of [Box Ctrl](https://woodwerd.github.io/box-ctrl/), newest first. Versions are x-numbers while Box Ctrl is a public beta.
 
+## x0.1.19 · 2026-12-27
+- The All WOODWERD tools menu lists Tool Profiles, the shared library of tool profiles.
+
 ## x0.1.18 · 2026-12-27
 - The guide calls the shared how-to site by its new name, the WOODWERD Toolkit site. The link is the same.
 
