@@ -2,6 +2,15 @@
 
 What changed in each version of [Box Ctrl](https://woodwerd.github.io/box-ctrl/), newest first. Versions are x-numbers while Box Ctrl is a public beta.
 
+## x0.1.24 · 2026-12-29
+- Box Ctrl can print straight from Tool Ctrl's list. Press Use one list for both apps, once on each device. Your own list is backed up and kept.
+- Labels sent from Tool Ctrl each have an on or off switch. After you print, Box Ctrl asks Did these print OK? and tells Tool Ctrl the answer.
+- Printed labels are listed below, turned off. Print again is there for a lost or damaged one.
+- Fixed: Change all and Number all keep a drawer's D number and its left or right mark. Both now show every change first, and have Undo.
+- A box gets an icon from its name as you type, when Box Ctrl is sure of one. An icon you choose is never changed.
+- A kind of box, such as Nanuk, can have a label size of its own when labels come from Tool Ctrl.
+- Add box starts with a blank icon instead of copying the last box's.
+
 ## x0.1.23 · 2026-12-29
 - Know Tools moved to Know it, a new group in the All WOODWERD tools menu.
 

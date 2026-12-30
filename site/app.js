@@ -1,10 +1,13 @@
 // Box Ctrl page. Rules live in core.js; this file draws them and handles input.
 import * as c from './core.js';
+import { paintLabel, paintIcon, text } from './draw.js';
 import { ICONS, ICON_GROUPS, searchIcons } from './icons.js';
 import { searchCatalog, CATALOG_DATE, BRANDS } from './catalog.js';
 import { client, repoError, LOGO_PATH, TOOL_CTRL_PATH } from './github.js';
 import { syncOnce, waiting, readRemote } from './sync.js';
 import { readToolCtrl, planToolCtrl, applyToolCtrl } from './toolctrl.js';
+import { suggestIcon } from './match.js';
+import * as K from './linked.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -29,7 +32,7 @@ function mark() {
   if (S.markTab === 'icon') return S.iconMark ? { kind: 'icon', icon: S.iconMark } : { kind: 'none' };
   return { kind: 'none' };
 }
-const listOf = () => { if (c.sizesInUse(S)) S.sizesRev = 1; return { ...S, mark: mark() }; };
+const listOf = () => { if (c.sizesInUse(S)) S.sizesRev = 1; return { ...S, mark: mark(), ...(S.own && !S.tour ? S.own : {}) }; }; // S.own: your own list, while Tool Ctrl's shows
 const SIZE_KEYS = (o) => ({ sizes: o.sizes, sizeFor: o.sizeFor, custom: o.custom, sizesRev: Math.max(S.sizesRev, o.sizesRev || 0) });
 
 // ---------- storage (BX-R93). The tutorial never saves (BX-R122) ----------
@@ -70,7 +73,7 @@ function groupsAddedNote(a) { return a && a.length ? `${a.join(' and ')} ${a.len
 // BX-E30
 function sizesLostNote(n) { return n ? `${n} label${n === 1 ? ' was' : 's were'} at a size this browser couldn't read, so ${n === 1 ? 'it takes' : 'they take'} the size for ${n === 1 ? 'its' : 'their'} type.` : ''; }
 const groupOf = (id) => S.groups.find((g) => g.id === id) || S.groups.find((g) => g.id === c.OTHER);
-function changed() { S.examples = false; S.fileNote = ''; S.groupNote = ''; S.sizeNote = ''; S.undoIds = null; S.tcUndo = null; S.sizeUndo = null; S.sevUndo = null; save(); refresh(); }
+function changed() { S.examples = false; if (S.own && !S.tour) K.later(); S.fileNote = ''; S.groupNote = ''; S.sizeNote = ''; S.undoIds = null; S.tcUndo = null; S.sizeUndo = null; S.sevUndo = null; save(); refresh(); }
 
 // ---------- text and images ----------
 const mctx = document.createElement('canvas').getContext('2d');
@@ -81,70 +84,9 @@ function image(src) {
   const i = new Image(); i.onload = () => refresh(true); i.src = src; images.set(src, i); return i;
 }
 
-function text(ctx, t, x, y, size, weight, colour, spacing = 0, align = 'left') {
-  ctx.font = `${weight} ${size}px Inter`; ctx.fillStyle = colour; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-  const gaps = t.length * spacing * size;
-  if (!spacing) { const w = ctx.measureText(t).width; ctx.fillText(t, align === 'right' ? x - w : x, y); return; }
-  let px = align === 'right' ? x - ctx.measureText(t).width - gaps : x;
-  for (const ch of t) { ctx.fillText(ch, px, y); px += ctx.measureText(ch).width + spacing * size; }
-}
-
-function drawIcon(ctx, key, x, y, size, colour) {
-  const i = ICONS[key]; if (!i) return;
-  ctx.save(); ctx.translate(x, y); ctx.scale(size / 24, size / 24);
-  ctx.fillStyle = colour; ctx.fill(new Path2D(i.f), 'evenodd'); ctx.restore();
-}
-
-function drawMark(ctx, m, l, ox, oy, k) {
-  const X = (v) => ox + v * k, Y = (v) => oy + v * k, s = l.slot;
-  if (m.kind === 'img') {
-    const i = image(m.src); if (!i.complete || !i.naturalWidth) return;
-    const f = c.fitMark(s, i.naturalWidth, i.naturalHeight); ctx.drawImage(i, X(f.x), Y(f.y), f.w * k, f.h * k);
-  } else if (m.kind === 'icon') {
-    const size = Math.min(s.w, s.h); drawIcon(ctx, m.icon, X(s.x + s.w - size), Y(s.y + (s.h - size) / 2), size * k, '#000000');
-  } else if (m.kind === 'text') {
-    const size = Math.min(s.h * 0.5, s.w * 0.86 / (measure(m.text, 700) + 0.04 * m.text.length || 1)), w = size * (measure(m.text, 700) + 0.04 * m.text.length), pad = size * 0.8;
-    const framed = m.frame === 'box', right = s.x + s.w - (framed ? pad : 0), cy = s.y + s.h / 2;
-    text(ctx, m.text, X(right), Y(cy + size * 0.36), size * k, 700, '#000000', 0.04, 'right');
-    ctx.strokeStyle = '#000000'; ctx.lineWidth = Math.max(0.3, size * 0.09) * k;
-    if (framed) ctx.strokeRect(X(right - w - pad), Y(cy - size * 0.36 - pad), (w + 2 * pad) * k, (size * 0.73 + 2 * pad) * k);
-    if (m.frame === 'rule') { ctx.beginPath(); ctx.moveTo(X(right - w), Y(cy + size * 0.75)); ctx.lineTo(X(right), Y(cy + size * 0.75)); ctx.stroke(); }
-  }
-}
-
-// Draws a QR code with its quiet zone, its top-left at x, y. Each module is a whole number of device pixels,
-// lined up with the pixel grid, so it prints sharp: 4 px a module on a 300 dpi sheet (BX-R171).
-function drawQR(ctx, q, x, y, k) {
-  const m = ctx.getTransform(), px = Math.max(1, Math.round(q.mod * k)), quiet = (q.side * k - q.n * px) / 2;
-  const at = m.transformPoint(new DOMPoint(x + quiet, y + quiet)), snap = m.inverse().transformPoint(new DOMPoint(Math.round(at.x), Math.round(at.y)));
-  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(x, y, q.side * k, q.side * k);
-  ctx.fillStyle = '#000000';
-  q.rows.forEach((row, r) => {
-    for (let c0 = 0; c0 < q.n; c0++) {
-      if (!row[c0]) continue;
-      let c1 = c0; while (c1 + 1 < q.n && row[c1 + 1]) c1++;
-      ctx.fillRect(snap.x + c0 * px, snap.y + r * px, (c1 - c0 + 1) * px, px); c0 = c1;
-    }
-  });
-}
-
-// Draws one label with its top-left at ox, oy. The artwork stops B short of the cut (BX-R10, BX-R70).
-function drawLabel(ctx, box, ox, oy, k, z = c.labelSize(S, box)) {
-  const W = z.w, H = z.h, B = S.inputs.B, m = mark(), l = c.layout(box, W, H, B, measure, m.kind !== 'none', S.owner, S.qr !== false);
-  const g = groupOf(box.groupId), ink = c.bandText(g), X = (v) => ox + v * k, Y = (v) => oy + v * k;
-  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(X(l.x0), Y(l.y0), l.A * k, l.C * k);
-  ctx.fillStyle = g.color; ctx.fillRect(X(l.band.x), Y(l.band.y), l.band.w * k, l.band.h * k);
-  if (l.icon) drawIcon(ctx, l.icon.key, X(l.icon.x), Y(l.icon.y), l.icon.size * k, ink);
-  text(ctx, l.name, X(l.tx), Y(l.y1), l.s1 * k, 700, ink, 0.02);
-  if (l.kind) text(ctx, l.kind, X(l.tx), Y(l.y2), l.s2 * k, 700, ink, 0.06);
-  const cc = c.contentsColour(ink, g.color);
-  l.contents.forEach((t) => text(ctx, t.t, X(l.tx), Y(t.y), l.s3 * k, 400, cc));
-  l.owner.forEach((t) => text(ctx, t.t, X(l.fx), Y(t.y), l.ownSize * k, 600, '#000000', 0.08));
-  if (box.id) text(ctx, box.id, X(l.fx), Y(l.y6), l.s4 * k, 700, '#000000', 0.06);
-  if (l.qr) drawQR(ctx, l.qr, X(l.qr.x), Y(l.qr.y), k);
-  drawMark(ctx, m, l, ox, oy, k);
-  return l;
-}
+// The label itself is drawn by draw.js, which Tool Ctrl has too
+const drawLabel = (ctx, box, ox, oy, k, z = c.labelSize(S, box)) => paintLabel(ctx, box, ox, oy, k, { z, B: S.inputs.B, mark: mark(), owner: S.owner, qr: S.qr !== false, group: groupOf(box.groupId), measure, image });
+const drawIcon = paintIcon;
 
 function drawPreview(canvas, width, cut, z = c.labelSize(S, S.boxes[S.sel])) {
   const has = c.measured(z), W = has ? z.w : 80, H = has ? z.h : 52, dpr = window.devicePixelRatio || 1, cssW = Math.max(200, width), k = cssW * dpr / W;
@@ -273,10 +215,22 @@ function field(obj, key, max, hint, cls, n) {
   f.oninput = () => {
     const pos = f.selectionStart, before = f.value.slice(0, pos), after = f.value.slice(pos), nb = c.fixSymbols(before), na = c.fixSymbols(after);
     if (nb + na !== f.value) { f.value = (nb + na).slice(0, max); f.setSelectionRange(nb.length, nb.length); }
-    obj[key] = f.value; changed(); if (key === 'id' || key === 'name') paintLine(f.closest('.rowwrap'), obj);
+    obj[key] = f.value; if (['name', 'kind', 'c1', 'c2'].includes(key) && guess(obj)) paintIconKey(f.closest('.rowwrap'), obj);
+    changed(); if (key === 'id' || key === 'name') paintLine(f.closest('.rowwrap'), obj);
   };
   return f;
 }
+// IC-1 to IC-14: a blank or Suggested icon follows the words; one you picked never changes by itself
+const iconMark = (b) => b.iconBy || (b.icon ? 'picked' : '');
+const parents = () => new Set(S.boxes.map((b) => String(b.name || '').toUpperCase()).filter(Boolean));
+function guess(b) {
+  if (iconMark(b) === 'picked' || !String(b.name).trim()) return false;
+  const r = suggestIcon(b, { group: groupOf(b.groupId)?.name, parents: parents() }), was = b.icon;
+  b.icon = r.icon || ''; if (b.icon) b.iconBy = 'suggested'; else delete b.iconBy;
+  return b.icon !== was;
+}
+const setIcon = (b, icon) => { b.icon = icon; b.iconBy = 'picked'; };
+function paintIconKey(row, b) { const e = row?.querySelector('[data-f="icon"]'); if (!e) return; e.innerHTML = iconSvg(b.icon); e.classList.toggle('sug', iconMark(b) === 'suggested'); e.title = `${ICONS[b.icon]?.name || 'No icon'}${iconMark(b) === 'suggested' ? ', suggested' : ''}`; }
 // BX-U26: the label's size, muted while it's automatic
 function rowSize(b, i, n) {
   const e = button('tm sizeb', '', () => { select(i); openPanel('size', { index: i }); }); e.dataset.f = 'size'; e.dataset.n = n; paintSize(e, b); return e;
@@ -306,7 +260,7 @@ function buildList() {
     pick.type = 'button'; pick.dataset.f = 'pick'; pick.innerHTML = POINTER; pick.setAttribute('aria-current', String(i === S.sel)); pick.setAttribute('aria-label', `Preview box ${n}`); pick.onclick = () => select(i);
     line.type = 'button'; line.dataset.f = 'line'; line.setAttribute('aria-expanded', String(i === S.sel)); line.onclick = () => select(i);
     const tool = button('key sq', '', () => { select(i); openPanel('tools', { index: i }); }, SEARCH_ICON); tool.dataset.f = 'tool'; tool.setAttribute('aria-label', `Choose a standard tool for box ${n}`); tool.title = 'Choose a standard tool';
-    const ic = el('button', 'key sq'); ic.type = 'button'; ic.dataset.f = 'icon'; ic.innerHTML = iconSvg(b.icon); ic.title = ICONS[b.icon]?.name || 'No icon'; ic.setAttribute('aria-label', `Icon for box ${n}: ${ic.title}`);
+    const ic = el('button', 'key sq'); ic.type = 'button'; ic.dataset.f = 'icon'; ic.innerHTML = iconSvg(b.icon); ic.classList.toggle('sug', iconMark(b) === 'suggested'); ic.title = `${ICONS[b.icon]?.name || 'No icon'}${iconMark(b) === 'suggested' ? ', suggested' : ''}`; ic.setAttribute('aria-label', `Icon for box ${n}: ${ic.title}`);
     ic.onclick = () => { select(i); openPanel('icons', { target: 'box', index: i }); };
     const q = el('input', 'in m'); q.dataset.f = 'qty'; q.value = b.qty; q.type = 'number'; q.min = 0; q.max = 99; q.setAttribute('aria-label', `How many of box ${n}`);
     q.oninput = () => { b.qty = c.clampQty(q.value); paintLine(row, b); changed(); };
@@ -335,6 +289,7 @@ function removeBox(i) {
 
 // One line per box that needs attention (BX-S04, BX-R33, BX-R37)
 function boxNotes() {
+  if (S.own && !S.tour) return linkNotes();
   const m = mark(), dup = c.duplicateIds(S.boxes), left = new Map(), at = holdPlace(); let flagged = 0;
   const all = rows();
   S.boxes.forEach((b, i) => {
@@ -349,6 +304,17 @@ function boxNotes() {
   });
   toPlace(at); // a note that comes or goes above doesn't move the label you're on
   return { flagged, left: [...left.values()] };
+}
+
+// The same checks on the labels that are on, when they come from Tool Ctrl
+function linkNotes() {
+  const m = mark(), left = new Map();
+  S.boxes.forEach((b) => {
+    if (!b.qty) return; const z = c.labelSize(S, b); if (!c.measured(z)) return;
+    const l = c.layout(b, z.w, z.h, S.inputs.B, measure, m.kind !== 'none', S.owner, S.qr !== false); if (!l.dropped.length) return;
+    const x = left.get(z.id) || { z, n: 0, dropped: new Set(), types: new Set() }; x.n++; l.dropped.forEach((d) => x.dropped.add(d)); x.types.add(c.TYPES.find((t) => t.id === c.labelType(b.id)).name); left.set(z.id, x);
+  });
+  return { flagged: 0, left: [...left.values()] };
 }
 
 // ---------- panels: one open at a time, and its action is the one filled action (BX-U09) ----------
@@ -395,6 +361,7 @@ function drawPanel(p) {
   if (S.panel === 'choice') choicePanel(p);
   if (S.panel === 'conflict') conflictPanel(p);
   if (S.panel === 'tc') toolCtrlPanel(p);
+  if (S.panel === 'link') K.panel(p, el, button, strip);
 }
 
 function groupsPanel(p) {
@@ -460,7 +427,7 @@ function iconsPanel(p) {
   p.append(el('h3', '', box ? `Choose an icon for ${box.id || `box ${t.index + 1}`}` : 'Choose an icon for your mark'));
   const q = el('input', 'in'); q.placeholder = 'Search icons, such as biscuit or sander'; q.setAttribute('aria-label', 'Search icons');
   const out = el('div', 'icons');
-  const pick = (key) => { if (box) box.icon = key; else S.iconMark = key; const { panel, plan } = S; S.panel = null; S.plan = null; renderPanel(); buildList(); changed(); goBack(panel, plan); };
+  const pick = (key) => { if (box) setIcon(box, key); else S.iconMark = key; const { panel, plan } = S; S.panel = null; S.plan = null; renderPanel(); buildList(); changed(); goBack(panel, plan); };
   const cell = (key, label) => { const b = el('button', 'icb'); b.type = 'button'; b.innerHTML = iconSvg(key); b.append(el('span', '', label)); b.setAttribute('aria-pressed', String(key === current)); b.onclick = () => pick(key); return b; };
   const draw = () => {
     out.textContent = '';
@@ -472,6 +439,11 @@ function iconsPanel(p) {
     ICON_GROUPS.forEach((g) => { const grid = el('div', 'icongrid'); g.keys.forEach((k) => grid.append(cell(k, ICONS[k].name))); out.append(el('span', 'micro', g.group), grid); });
   };
   q.oninput = draw; draw();
+  if (box) { // the closest matches come first, so a blank is one tap away
+    const offers = suggestIcon(box, { group: groupOf(box.groupId)?.name, parents: parents() }).offers || [];
+    if (iconMark(box) === 'suggested') p.append(strip('ok', 'Suggested', `${ICONS[box.icon]?.name} was matched from the words on this label.`, { label: 'Keep', run: () => pick(box.icon) }));
+    if (offers.length) { const g = el('div', 'icongrid'); offers.forEach((k) => g.append(cell(k, ICONS[k].name))); p.append(el('span', 'micro', 'Closest matches'), g); }
+  }
   const tools = el('div', 'tools'), none = button('key', 'No icon', () => pick('')); none.setAttribute('aria-pressed', String(!current));
   tools.append(none, el('span', 'sp'), button('key', 'Close', closePanel));
   p.append(q, out, tools);
@@ -490,7 +462,7 @@ function toolsPanel(p) {
   const q = el('input', 'in'); q.placeholder = 'Search by brand, name or kind'; q.setAttribute('aria-label', 'Search tools');
   const out = el('div', 'tlist'), msg = el('div', 'strips');
   const fill = (b, e) => {
-    Object.assign(b, { name: e.name, kind: e.kind, c1: e.c1, c2: e.c2, icon: e.icon, groupId: c.groupForEntry(S.groups, e) });
+    Object.assign(b, { name: e.name, kind: e.kind, c1: e.c1, c2: e.c2, icon: e.icon, groupId: c.groupForEntry(S.groups, e) }); delete b.iconBy;
   };
   const apply = (e) => { const { panel, plan } = S; fill(box, e); S.panel = null; S.plan = null; renderPanel(); buildList(); changed(); goBack(panel, plan); };
   const addOne = (e) => {
@@ -548,7 +520,7 @@ function sheetPanel(p) {
   if (r.skipped.length > 8) p.append(el('p', 'small', `And ${r.skipped.length - 8} more rows.`));
   (r.sizeNotes || []).slice(0, 4).forEach((s) => { const [a, b] = s.split(': '); p.append(strip('warn', a, b)); });
   r.iconNotes.slice(0, 4).forEach((s) => { const [a, b] = s.split(': '); p.append(strip('warn', a, b)); });
-  const apply = (boxes, cols) => { swapBoxes(boxes); Object.assign(S, { extraCols: cols, groups: r.groups, examples: false, panel: null, plan: null }); renderPanel(); buildList(); showRow(); changed(); remember(); };
+  const apply = (boxes, cols) => { swapBoxes(boxes); boxes.forEach((b) => { if (!b.icon) guess(b); }); Object.assign(S, { extraCols: cols, groups: r.groups, examples: false, panel: null, plan: null }); renderPanel(); buildList(); showRow(); changed(); remember(); };
   const tools = el('div', 'tools'), add = button('key go', 'Add to list', () => (S.examples ? apply(r.boxes, r.kept) : apply(S.boxes.concat(r.boxes), c.mergeCols(S.extraCols, r.kept)))), rep = button('key', 'Replace list', () => apply(r.boxes, r.kept));
   add.disabled = !n || base + n > c.MAX_BOXES; rep.disabled = !n || n > c.MAX_BOXES;
   tools.append(add, rep, button('key', 'Cancel', closePanel));
@@ -770,7 +742,7 @@ function undoSeveral() { const u = S.sevUndo; putBack(u, true); buildList(); cha
 function fileError(msg) { S.fileNote = msg; refresh(); }
 async function openFile(file) {
   S.fileNote = '';
-  if (!file) return;
+  if (!file || (S.own && !S.tour)) return; // the list comes from Tool Ctrl
   if (file.size > c.MAX_FILE) return fileError('That file is over 5 MB.');
   const name = file.name, lower = name.toLowerCase();
   try {
@@ -827,7 +799,7 @@ function logoPanel(host) {
   tools.append(button('key go', 'I own it or have permission', () => {
     const fromRepo = S.pending.fromRepo; delete S.pending.fromRepo;
     S.logo = S.pending; S.markTab = 'up'; S.pending = null; acceptLogo(S.logo);
-    if (fromRepo) { S.repoLogo = null; S.syncState = 'ok'; save(); refresh(); syncNow(); } else changed();
+    if (fromRepo) { S.repoLogo = null; S.syncState = 'ok'; save(); refresh(); if (S.own) K.later(300); else syncNow(); } else changed();
     backToLogo();
   }), button('key', 'Cancel', () => { S.pending = null; refresh(); backToLogo(); }));
   d.tabIndex = -1;
@@ -857,7 +829,7 @@ async function saveSheets(which) {
   if (!n || S.saving) return;
   S.saving = true; refresh();
   try {
-    const files = [];
+    const files = [], held = list.map(({ row, i }) => row.pages[i]);
     for (const [at, { row, i }] of list.entries()) {
       note.textContent = `Saving sheet ${at + 1} of ${n}…`;
       await new Promise((r) => setTimeout(r));
@@ -868,13 +840,14 @@ async function saveSheets(which) {
     if (phone && navigator.canShare) {
       const shared = files.map((f) => new File([f.blob], f.name, { type: 'image/png' }));
       if (navigator.canShare({ files: shared })) {
-        try { await navigator.share({ files: shared }); note.textContent = `Saved ${files.length} sheet${files.length === 1 ? '' : 's'}.`; }
+        try { await navigator.share({ files: shared }); K.saved(held); note.textContent = `Saved ${files.length} sheet${files.length === 1 ? '' : 's'}.`; }
         catch (e) { note.textContent = e.name === 'AbortError' ? 'Not saved.' : "Couldn't share the sheets. Try again."; }
         return;
       }
     }
     if (files.length === 1) download(files[0].blob, files[0].name);
     else download(c.makeZip(await Promise.all(files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.blob.arrayBuffer()) })))), c.zipName());
+    K.saved(held);
     note.textContent = `Saved ${files.length} sheet${files.length === 1 ? '' : 's'}.`;
   } finally { S.saving = false; refresh(true); }
 }
@@ -892,6 +865,7 @@ async function printOffice() {
     loads.push(new Promise((r) => { img.onload = r; })); img.src = canvas.toDataURL('image/png'); area.append(img);
   }
   await Promise.all(loads);
+  addEventListener('afterprint', () => K.saved(groups.map(([g]) => g)), { once: true });
   window.print();
 }
 
@@ -1052,20 +1026,27 @@ function draw(keepNote) {
   $('readout').innerHTML = [['Sticker size', c.dims(size)], ['Artwork', has ? `${+A.toFixed(2)} × ${+C.toFixed(2)}` : 'None yet'], ['Shape', !has ? 'None yet' : A / C >= 2.2 ? 'Strip' : 'Card'], ['Status', size.status]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
 
   // Prefix: IDs change only when asked, since labels may be printed (BX-R32)
-  const pn = $('prefixNote'), off = c.offPrefix(S.boxes, S.prefix);
-  pn.textContent = '';
-  if (S.undoIds) pn.append(strip('ok', 'Done', `${S.undoIds.length} IDs changed.`, { label: 'Undo', run: () => { S.boxes.forEach((b, i) => { b.id = S.undoIds[i]; }); S.undoIds = null; buildList(); changed(); } }));
+  const pn = $('prefixNote'), off = c.offPrefix(S.boxes, S.prefix), linked = !!S.own && !S.tour;
+  pn.textContent = ''; $('prefix').closest('.fields').hidden = linked; paintKinds();
+  if (linked) pn.append(strip('', 'Numbers', 'Box numbers come from Tool Ctrl. To start them over, use Reset numbers there, in Record.'));
+  else if (S.renum) renumPanel(pn);
+  else if (S.undoIds) pn.append(strip('ok', 'Done', `${S.undoN} ID${S.undoN === 1 ? '' : 's'} changed.`, { label: 'Undo', run: () => { S.boxes.forEach((b, i) => { b.id = S.undoIds[i]; }); S.undoIds = null; buildList(); changed(); } }));
   else if (!S.examples && (off || S.startNo > 1)) {
     const next = c.nextId(S.boxes, S.prefix, S.startNo), acts = [];
-    if (off) acts.push({ label: `Change all to ${S.prefix}`, run: changeAll });
-    if (S.startNo > 1) acts.push({ label: `Number all from ${S.startNo}`, run: numberAll });
+    if (off) acts.push({ label: `Change all to ${S.prefix}`, run: () => openRenum('prefix') });
+    if (S.startNo > 1) acts.push({ label: `Number all from ${S.startNo}`, run: () => openRenum('numbers') });
     pn.append(strip('', 'New boxes only', `The next box will be ${next}. Boxes on this list keep their IDs, so printed labels still match. Printed some already? Set their Quantity to 0.`, ...acts));
   }
 
   // Area 2
   if (!S.stored && !S.tour) a2.append(strip('warn', 'Not saving', `This browser isn't keeping your list. Export it before you close.${S.gh ? ' Your GitHub repo has the last synced copy, and the token is kept for this visit only.' : ''}`, { label: 'Export backup', run: exportList }));
   // GitHub storage (BX-U24, BX-S23, BX-R152, BX-R165)
-  const gh = !!S.gh && !S.tour;
+  const gh = !!S.gh && !S.tour && !linked;
+  linkedLook(linked);
+  if (linked) K.notes((x) => a2.append(x), strip);
+  else if (!S.tour && K.V.found && S.panel !== 'link') a2.append(strip('', 'Tool Ctrl has your labels', 'It can hold the one list for both apps, and remember what\'s printed. Box Ctrl then prints from it.', { label: 'Use one list for both apps', run: K.openSwitch }));
+  const waitsHere = S.boxes.filter((b) => iconMark(b) === 'suggested').length;
+  if (!linked && !S.tour && !S.examples && waitsHere) a2.append(strip('', `${waitsHere} suggested icon${waitsHere === 1 ? '' : 's'}`, `Matched from the words on ${waitsHere === 1 ? 'its label' : 'their labels'}. Tap one to change it, or keep ${waitsHere === 1 ? 'it' : 'them all'}.`, { label: waitsHere === 1 ? 'Keep it' : 'Keep all', run: () => { S.boxes.forEach((b) => { if (iconMark(b) === 'suggested') b.iconBy = 'picked'; }); buildList(); changed(); } }));
   $('ghConnect').hidden = !!S.gh; $('ghConnect').disabled = !!S.tour;
   $('ghConnect').setAttribute('aria-expanded', String(S.panel === 'connect'));
   $('ghRow').hidden = !S.gh;
@@ -1090,7 +1071,8 @@ function draw(keepNote) {
   const sy = gh ? { ok: ['Synced', ''], busy: ['Saving', 'busy'], offline: [`Offline · ${waiting(S.sync?.base, localDoc())} unsent`, 'warn'], error: ['Needs attention', 'bad'], conflict: ['Needs attention', 'warn'], paused: ['Needs attention', 'warn'], idle: ['Nothing to sync yet', ''] }[S.syncState] : null;
   const a2Base = !S.stored ? 'Not saving' : notes.flagged ? `${notes.flagged} box${notes.flagged === 1 ? '' : 'es'} to check` : `${S.boxes.length} label${S.boxes.length === 1 ? '' : 's'}`;
   const a2Tone = sy?.[1] === 'bad' ? 'bad' : !S.stored || notes.flagged || sy?.[1] === 'warn' ? 'warn' : sy?.[1] === 'busy' ? 'busy' : total ? 'ok' : 'idle';
-  state('a2State', sy ? `${a2Base} · ${sy[0]}` : a2Base, a2Tone);
+  if (linked) { const n = K.counts(); state('a2State', K.V.state === 'error' ? 'Not synced' : n.on ? `${n.on} to print` : 'Nothing to print', K.V.state === 'error' ? 'bad' : K.V.state === 'offline' ? 'warn' : K.V.state === 'busy' ? 'busy' : n.on ? 'ok' : 'idle'); }
+  else state('a2State', sy ? `${a2Base} · ${sy[0]}` : a2Base, a2Tone);
   $('fill').textContent = `${S.boxes.length} label${S.boxes.length === 1 ? '' : 's'} in the list · ${total ? `${total} to print` : 'none to print'}`;
   if (S.several) paintSeveral();
   drawPreview($('art2'), $('art2').parentElement.clientWidth, false);
@@ -1107,14 +1089,15 @@ function draw(keepNote) {
   $('officeRead').innerHTML = p.on.map((x) => `<dt>${c.dims(x.size)}</dt><dd>${x.cap.n} per page${x.cap.rot ? ', turned' : ''}</dd>`).join('');
   $('lieneTitle').textContent = p.rows.length > 1 ? 'Liene app settings · the same for every size' : 'Liene app settings';
   printRows(p, office);
-  const none = !p.labels, sn = $('sheetNote'), why = !total ? 'Set a quantity on at least one box to make a sheet.' : p.waiting === total ? 'Add a width and height to make a sheet.' : 'Tick at least one size to print.'; sn.hidden = !none; sn.textContent = why;
+  const none = !p.labels, sn = $('sheetNote'), why = !total ? (linked ? 'Turn on at least one label to make a sheet.' : 'Set a quantity on at least one box to make a sheet.') : p.waiting === total ? 'Add a width and height to make a sheet.' : 'Tick at least one size to print.'; sn.hidden = !none; sn.textContent = why;
   const noteCount = notes.flagged + (notes.left.length ? 1 : 0), waits = p.waiting ? ` · ${p.waiting} waiting` : '';
   state('a3State', S.saving ? 'Saving' : c.verdict(p.labels, sheets, p.waiting ? 0 : noteCount, unit) + waits, S.saving ? 'busy' : none && !p.waiting ? 'idle' : noteCount || p.waiting ? 'warn' : 'ok');
+  if (linked) { const q = K.question(el, button, strip), sg = K.suggestedNote(strip); if (q) { a3.append(q); state('a3State', 'Waiting for you', 'warn'); } if (sg) a3.append(sg); }
   const go = $('save'); go.disabled = none || S.saving || !!inputBad.length;
-  const panelOpen = S.panel || S.pending || S.tour || S.form || S.several;
+  const panelOpen = S.panel || S.pending || S.tour || S.form || S.several || S.renum || (linked && K.waiting());
   go.className = panelOpen ? 'key' : 'key go';
   $('saveText').textContent = S.saving ? 'Saving…' : office ? 'Print' : sheets > 1 ? `Save ${sheets} sheets` : 'Save sheet';
-  if (!keepNote && !S.saving) $('saveNote').textContent = none ? (total ? why : 'Set a quantity on a box first.') : office ? "Opens your browser's print dialog." : '';
+  if (!keepNote && !S.saving) $('saveNote').textContent = none ? (total || linked ? why : 'Set a quantity on a box first.') : office ? "Opens your browser's print dialog." : '';
   led('ledTemplate', inputBad.length || S.logoNote ? 'fault' : S.pending || notes.left.length || unmeasured.length ? 'busy' : 'ok');
   led('ledBoxes', !S.stored || notes.flagged ? 'busy' : total ? 'ok' : '');
   led('ledSheets', S.saving ? 'busy' : none ? '' : 'ok');
@@ -1127,16 +1110,26 @@ function draw(keepNote) {
   clearTimeout(sheetTimer); sheetTimer = setTimeout(renderSheets, 120);
 }
 
-function changeAll() {
-  const ids = S.boxes.map((b) => b.id), next = c.applyPrefix(S.boxes, S.prefix);
-  S.boxes.forEach((b, i) => { b.id = next[i].id; });
-  buildList(); changed(); S.undoIds = ids; refresh();
+// BX-R232: every old and new ID, and what stays as it is, before anything changes
+const renumPlan = () => (S.renum === 'prefix' ? c.planPrefix(S.boxes, S.prefix) : c.planNumbers(S.boxes, S.prefix, S.startNo));
+function openRenum(kind) { S.renum = kind; refresh(); $('prefixNote').querySelector('button')?.focus({ preventScroll: true }); }
+function renumPanel(host) {
+  const pl = renumPlan(), moves = S.boxes.map((b, i) => [b.id, pl.next[i], b.name]).filter(([a, b]) => a !== b), p = el('div', 'panel'), tools = el('div', 'tools'), n = moves.length;
+  p.setAttribute('role', 'group'); p.setAttribute('aria-label', 'IDs that would change');
+  p.append(el('h3', '', S.renum === 'prefix' ? `Change all to ${S.prefix}` : `Number all from ${S.startNo}`), el('p', 'small', `${n} ID${n === 1 ? '' : 's'} would change. Drawer numbers and left or right marks stay. A label you've already printed keeps its old ID, so print a new one for any box here that has one.`));
+  if (n) { const box = el('div', 'rnl'); moves.forEach(([a, b, name]) => { const r = el('div', 'rnr'); r.append(el('span', 'mono', a || 'No ID'), el('span', 'small', '→'), el('span', 'mono', b), el('span', 'small', name || 'No name')); box.append(r); }); box.tabIndex = 0; p.append(box); }
+  if (pl.left.length) p.append(strip('warn', `${pl.left.length} left alone`, pl.left.slice(0, 6).map((x) => `${x.id}: ${x.why}`).join('. ') + (pl.left.length > 6 ? `, and ${pl.left.length - 6} more` : '') + '.'));
+  const go = button('key go', `Change ${n} ID${n === 1 ? '' : 's'}`, () => { const ids = S.boxes.map((b) => b.id); S.renum = ''; S.boxes.forEach((b, i) => { b.id = pl.next[i]; }); buildList(); changed(); S.undoIds = ids; S.undoN = n; refresh(); }); go.disabled = !n;
+  tools.append(go, button('key', 'Cancel', () => { S.renum = ''; refresh(); })); p.append(tools); host.append(p);
 }
-
-function numberAll() {
-  const ids = S.boxes.map((b) => b.id), next = c.renumber(S.boxes, S.prefix, S.startNo);
-  S.boxes.forEach((b, i) => { b.id = next[i].id; });
-  buildList(); changed(); S.undoIds = ids; refresh();
+// BX-R222: a kind of box, such as Nanuk, with a size of its own. Only Tool Ctrl's list knows the kind.
+function paintKinds() {
+  const host = $('kindSizes'), linked = !!S.own && !S.tour; host.hidden = !linked; host.textContent = ''; if (!linked) return;
+  const set = S.kindSizes || {}, all = K.kinds(), sizes = c.allSizes(S), pickSize = (value, label, run, first) => { const w = el('span', 'tm gp'), e = el('select'); e.setAttribute('aria-label', label); [...(first ? [['', first]] : []), ...sizes.map((z) => [z.id, `${z.name} · ${c.dims(z)}`])].forEach(([v, t]) => { const o = el('option', '', t); o.value = v; e.append(o); }); e.value = value; e.onchange = () => run(e.value); w.append(e); return w; };
+  Object.keys(set).forEach((k) => { const r = el('div', 'stype'), b = el('div', 'stb'); b.append(pickSize(set[k], `Size for ${k}`, (v) => { S.kindSizes = { ...S.kindSizes, [k]: v }; if (!v) delete S.kindSizes[k]; changed(); }, 'Same as Boxes')); r.append(el('span', 'stn', k), b); host.append(r); });
+  const left = all.filter((k) => !set[k]); if (!left.length) return;
+  const w = el('span', 'tm gp'), e = el('select'); e.setAttribute('aria-label', 'Give a kind of box its own size'); [['', 'Give a kind of box its own size'], ...left.map((k) => [k, k])].forEach(([v, t]) => { const o = el('option', '', t); o.value = v; e.append(o); });
+  e.onchange = () => { if (e.value) { S.kindSizes = { ...S.kindSizes, [e.value]: c.typeSizeId(S, 'box') }; changed(); } }; w.append(e); host.append(w);
 }
 
 function exportCsv() { download(new Blob([c.writeCsv(S)], { type: 'text/csv;charset=utf-8' }), c.csvName()); }
@@ -1149,6 +1142,42 @@ function syncInputs() {
   Object.keys(bad).forEach((k) => { bad[k] = ''; });
   ['B', 'G'].forEach((k) => $(k).classList.remove('bad'));
 }
+
+// ---------- labels from Tool Ctrl (BX-R217 to BX-R227) ----------
+function ask(title, words, yes) {
+  return new Promise((done) => {
+    const d = el('dialog', 'ask'), f = el('form'), t = el('div', 'tools'), end = (v) => { d.close(); d.remove(); done(v); }, go = el('button', 'key go', yes); go.type = 'submit'; f.onsubmit = (e) => { e.preventDefault(); end(true); };
+    t.append(go, el('span', 'sp'), button('key', 'Cancel', () => end(false))); f.append(el('h2', '', title), el('p', 'small', words), t); d.append(f); d.setAttribute('aria-label', title);
+    d.addEventListener('cancel', (e) => { e.preventDefault(); end(false); }); document.body.append(d); d.showModal();
+  });
+}
+// Which controls show: Tool Ctrl's list has switches, and your own list has rows to type in
+function linkedLook(on) {
+  $('area2').classList.toggle('linked', on);
+  $('listTools').hidden = on; $('boxes').hidden = on; $('linkbar').hidden = $('linkList').hidden = !on; $('linkOn').hidden = !!S.tour || S.panel === 'link';
+  $('area2').querySelector('.tier-d').textContent = on ? 'Turn labels on or off. What they say is set in Tool Ctrl.' : 'What\'s different on each label: say what\'s in each box';
+  document.querySelector('.listhead').hidden = on;
+  if (on) { K.drawBar($('linkbar'), el, button, strip); K.drawList($('linkList'), el, button, iconSvg); }
+}
+// Puts Tool Ctrl's labels where the list was. Your own list waits in S.own, and is what this browser saves.
+function showLinked() {
+  if (!S.own) return; if (S.tour) return;
+  const was = S.boxes[S.sel]; S.boxes = K.boxes(); S.groups = K.groups(); const at = S.boxes.findIndex((b) => b.k === was?.k); S.sel = Math.max(0, at); if (!S.boxes.length) S.boxes = [c.blankBox('')]; S.boxes.forEach((b) => { b.qty ??= 0; });
+  if (S.boxes.length === 1 && !S.boxes[0].key) S.boxes[0].qty = 0;
+  refresh();
+}
+const LOOK = () => { const o = c.writeList(listOf()), m = mark(); return JSON.parse(JSON.stringify({ profile: o.profile, custom: o.custom, sizesRev: 1, sizes: S.sizes, sizeFor: S.sizeFor, kindSizes: S.kindSizes || {}, mark: m.sample ? { kind: 'none' } : m, owner: S.owner, qr: S.qr !== false, inputs: S.inputs, route: S.route, paper: S.paper })); };
+K.setup({ S, refresh: () => refresh(true), show: showLinked, openPanel: (n, d) => openPanel(n, d), closePanel: () => closePanel(), toolConn: () => toolConn(), exportList: () => exportList(), ask, bandText: c.bandText, sizeWords: (b) => c.dims(c.labelSize(S, b)),
+  settings: LOOK,
+  takeSettings: (o) => {
+    const r = c.readList({ version: 1, boxes: [], groups: S.groups, ...o, prefix: S.prefix }), before = c.docMark(mark());
+    Object.assign(S, { ...SIZE_KEYS(r), kindSizes: r.kindSizes || {}, owner: r.owner, qr: r.qr, inputs: r.inputs, route: r.route, paper: r.paper });
+    if (!c.same(before, c.docMark(r.mark))) { if (r.mark.kind === 'img' && S.logo?.src !== r.mark.src) S.pending = { ...r.mark, white: false, fromRepo: true }; else applyMark(r.mark); }
+    syncInputs(); save(); refresh(true);
+  },
+  thumb: (b) => { const e = el('canvas', 'lab'), z = c.labelSize(S, b), m = c.measured(z) ? z : { w: 80, h: 52 }, k = 400 / m.w; e.width = 400; e.height = Math.round(m.h * k); e.setAttribute('role', 'img'); e.setAttribute('aria-label', `Label ${b.id} ${b.name}`); drawLabel(e.getContext('2d'), b, 0, 0, k, { ...z, ...m }); return e; },
+  holdOwn: () => { S.renum = ''; if (S.several) closeSeveral(); S.own = { boxes: S.boxes, groups: S.groups, sel: S.sel }; clearTimeout(syncTimer); save(); },
+  takeOwn: () => { const o = S.own; S.own = null; if (o) Object.assign(S, { boxes: o.boxes, groups: o.groups, sel: Math.min(o.sel || 0, o.boxes.length - 1) }); buildList(); save(); refresh(); showRow(); if (S.gh) syncNow(); } });
 
 // ---------- GitHub storage (BX-R140 to BX-R159) ----------
 const GH_KEY = 'boxctrl.github', SYNC_KEY = 'boxctrl.sync', TC_KEY = 'toolctrl.github'; // the token lives here only (BX-R143)
@@ -1164,8 +1193,9 @@ const accepted = (hash) => (S.sync?.accepted || []).includes(hash);
 function acceptLogo(m) { if (!S.sync || m?.kind !== 'img') return; const h = c.logoHash(m.src); S.sync.accepted = [...new Set([...(S.sync.accepted || []), h])].slice(-20); writeJson(SYNC_KEY, S.sync); }
 
 let syncTimer = 0, syncing = false, again = false;
-function later(ms = 4000) { if (!S.gh || S.tour || S.conflict) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms); }
+function later(ms = 4000) { if (S.own) return; if (!S.gh || S.tour || S.conflict) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms); }
 async function syncNow() {
+  if (S.own) return;
   if (!S.gh || S.tour || S.conflict || S.panel === 'choice') return;
   if (S.examples) { S.syncState = 'idle'; refresh(true); return; } // the examples never go up (BX-R148)
   // BX-R152: a repo logo waiting on the acknowledgement holds the sync until it's accepted or another mark is chosen
@@ -1243,8 +1273,8 @@ async function connect(repo, token) {
   closePanel();
   await applySync({ status: 'synced', list: rem.doc, base: rem.doc, sha: rem.sha }, null);
 }
-function disconnect() {
-  if (!confirm(`Disconnect from GitHub in this browser? The token is deleted here. Your list stays here and in ${S.gh.repo}.`)) return;
+async function disconnect() {
+  if (!await ask('Disconnect from GitHub in this browser?', `The token is deleted here. Your list stays here and in ${S.gh.repo}.`, 'Disconnect')) return;
   clearTimeout(syncTimer);
   Object.assign(S, { gh: null, sync: null, syncState: 'off', syncErr: null, conflict: null, repoLogo: null, tcChanged: false });
   if (S.pending?.fromRepo) S.pending = null;
@@ -1343,6 +1373,7 @@ async function getBoxes() {
   openPanel('tc', { rec: r.record, sha: f.sha, drawers, onlyChanged: false, plan: planToolCtrl(S, r.record, { compartments: drawers, base: S.examples ? [] : S.boxes }) });
 }
 async function checkToolCtrl() {
+  if (S.own) return;
   if (!S.sync?.tcSha || S.tour) return;
   const l = await api().list();
   const sha = l.files?.[TOOL_CTRL_PATH];
@@ -1425,7 +1456,7 @@ $('chooseMarkIcon').onclick = () => openPanel('icons', { target: 'mark' });
 $('add').onclick = () => {
   if (S.boxes.length >= c.MAX_BOXES) return fileError(`The list holds up to ${c.MAX_BOXES} boxes.`);
   const sel = S.boxes[S.sel];
-  S.boxes.push(c.blankBox(c.nextId(S.boxes, S.prefix, S.startNo), sel?.groupId ?? c.OTHER, sel?.icon ?? '')); S.sel = S.boxes.length - 1;
+  S.boxes.push(c.blankBox(c.nextId(S.boxes, S.prefix, S.startNo), sel?.groupId ?? c.OTHER)); S.sel = S.boxes.length - 1;
   if (S.panel) { S.panel = null; S.plan = null; renderPanel(); }
   buildList(); showRow(); changed(); remember(); $('listrows').scrollIntoView({ block: 'nearest' }); focusRow(S.sel, 'name');
 };
@@ -1444,6 +1475,7 @@ $('ghConnect').onclick = () => (S.panel === 'connect' ? closePanel() : openPanel
 $('ghSync').onclick = () => { S.syncErr = null; syncNow(); };
 $('ghTool').onclick = getBoxes;
 $('ghOff').onclick = disconnect;
+$('linkOn').onclick = () => K.openSwitch();
 $('noticesRead').onchange = () => setNotices(true);
 $('showNotices').onclick = () => setNotices(false);
 showNotices();
@@ -1463,7 +1495,12 @@ document.querySelectorAll('[data-theme-set]').forEach((b) => b.addEventListener(
 addEventListener('resize', () => { clearTimeout(sheetTimer); sheetTimer = setTimeout(() => refresh(true), 120); });
 
 restore(); if (S.groupNote) save(); // BX-R179: the update is kept, so it's said once
-recall(); syncInputs(); buildList(); refresh(); showRow(S.sel, 'center');
+recall(); syncInputs(); buildList();
+if (K.isLinked()) { S.own = { boxes: S.boxes, groups: S.groups, sel: S.sel }; K.derive(); showLinked(); K.sync(); } else { refresh(); showRow(S.sel, 'center'); K.look(); }
 if (S.gh) syncNow(); // BX-R149: sync when the app opens
+let looked = 0; // Tool Ctrl may have sent more while this page was out of sight
+const lookAgain = () => { if (document.visibilityState === 'hidden' || Date.now() - looked < 3000) return; looked = Date.now(); setTimeout(() => { if (S.own) K.sync(); else K.look(); }, 400); };
+addEventListener('focus', lookAgain); document.addEventListener('visibilitychange', lookAgain);
+K.chan?.addEventListener('message', (e) => { if (e.data?.from !== 'tool-ctrl') return; if (S.own) { if (e.data.synced || K.mode() === 'here') K.later(200); } else if (e.data.synced) K.look(); });
 Promise.all(['400 16px Inter', '700 16px Inter'].map((f) => document.fonts.load(f, 'A→↔·'))).then(() => refresh(true)).catch(() => {});
 if (location.hash === '#tutorial') { history.replaceState(null, '', location.pathname); startTour(); }

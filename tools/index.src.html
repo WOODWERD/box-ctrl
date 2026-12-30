@@ -12,6 +12,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="labelparts.css">
 <style id="pageSize"></style>
 <script>try{var t=localStorage.getItem("boxctrl.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
@@ -23,7 +24,7 @@
   <div class="brand">
     <h1>Box Ctrl</h1>
     <span class="by">Labels sized to your tool box</span>
-    <span class="by mono">· x0.1.23</span>
+    <span class="by mono">· x0.1.24</span>
     <span class="tag" id="tourTag" hidden>Tutorial · sample list</span>
   </div>
   <div class="leds" aria-live="polite">
@@ -57,6 +58,7 @@
         <div class="f sizes" id="hlBox"><span id="sizesTitle">Label size</span>
           <div id="sizeTypes" class="stack"></div>
           <p class="small note" id="untestedNote" hidden>Untested size, from community designs and not from the maker. Try one on your box before printing a set. To adjust it, press Add a size and type your own width and height.</p>
+          <div id="kindSizes" class="stack" hidden></div>
           <div class="tools"><button class="key" type="button" id="addSize"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a size</button></div>
           <div id="sizeForm" hidden></div>
         </div>
@@ -111,6 +113,7 @@
       <a class="key" href="box-ctrl-template.xlsx" download><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="4.500" width="17" height="15" rx="1.500"/><path d="M3.500 9.500h17M3.500 14.500h17M10 4.500v15"/></svg>Get template</a>
       <button class="key" type="button" id="exportCsv"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.500 8.500 12 4l4.500 4.500M4.500 15v3.500a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15"/></svg>Export spreadsheet</button>
       <button class="key" type="button" id="exportList">Export backup</button>
+      <button class="key" type="button" id="linkOn">Use Tool Ctrl's list</button>
       <button class="key" type="button" id="ghConnect"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/></svg>Connect to GitHub</button>
       <div class="tools" id="ghRow" hidden aria-label="GitHub storage">
         <span class="small">Synced to</span><span class="mono small" id="ghRepo"></span>
@@ -121,12 +124,14 @@
       </div>
       </div>
     </div>
+    <div class="tools" id="linkbar" hidden></div>
     <div class="tools" id="severalBar" hidden></div>
     <p class="small note" id="catalogHint" hidden>Standard tools from Festool, Milwaukee, DEWALT, Bosch and Makita are already loaded. Press Add standard tools to pick yours.</p>
     <div class="listrows" id="listrows">
       <div class="listcol">
         <div class="listhead"><span class="small mono" id="fill"></span><span class="tag" id="examples" hidden>Examples</span><span class="sp"></span><button class="key wide" type="button" id="several"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l1.500 1.500L8 5M4 12l1.500 1.500L8 11M4 18l1.500 1.500L8 17M11.500 6.500H20M11.500 12.500H20M11.500 18.500H20"/></svg>Change several</button></div>
         <div id="boxes" role="region" aria-label="Your labels" tabindex="0"></div>
+        <div id="linkList" hidden></div>
         <div id="severalList" role="region" aria-label="Labels to change" tabindex="0" hidden></div>
         <div id="panel" hidden></div>
       </div>
