@@ -2,6 +2,9 @@
 
 What changed in each version of [Box Ctrl](https://woodwerd.github.io/box-ctrl/), newest first. Versions are x-numbers while Box Ctrl is a public beta.
 
+## x0.1.25 · 2026-12-29
+- The All WOODWERD tools menu lists Know 3D Printing under Know it, in place of the Support-free library.
+
 ## x0.1.24 · 2026-12-29
 - Box Ctrl can print straight from Tool Ctrl's list. Press Use one list for both apps, once on each device. Your own list is backed up and kept.
 - Labels sent from Tool Ctrl each have an on or off switch. After you print, Box Ctrl asks Did these print OK? and tells Tool Ctrl the answer.
