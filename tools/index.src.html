@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Box Ctrl</title>
+<title>Box Ctrl: label maker for Systainers and other tool boxes</title>
 <meta name="description" content="Labels for tool boxes, sized to the box you own. Runs in your browser.">
 <meta name="theme-color" content="#141311">
 <link rel="manifest" href="manifest.webmanifest">
@@ -23,7 +23,7 @@
   <div class="brand">
     <h1>Box Ctrl</h1>
     <span class="by">Labels sized to your tool box</span>
-    <span class="by mono">· x0.1.21</span>
+    <span class="by mono">· x0.1.22</span>
     <span class="tag" id="tourTag" hidden>Tutorial · sample list</span>
   </div>
   <div class="leds" aria-live="polite">
@@ -48,17 +48,17 @@
 <label class="noticeack" id="noticeAck" hidden><input type="checkbox" id="noticesRead"><span>I've read these. Hide them on this device.</span></label>
 
 <section class="tier" aria-labelledby="a1">
-  <div class="tier-h"><span class="n">1</span><h2 id="a1">Template Design</h2><span class="tier-d">What every label shares: the box, your mark and your owner line</span><span class="tier-s idle" id="a1State"></span></div>
+  <div class="tier-h"><span class="n">1</span><h2 id="a1">Template Design</h2><span class="tier-d">What every label shares: the sizes, your mark and your owner line</span><span class="tier-s idle" id="a1State"></span></div>
   <div class="pad">
     <div class="strips" id="a1Strips" aria-live="polite"></div>
     <div id="panel1" hidden></div>
     <div class="split">
       <div class="stack">
-        <label class="f" id="hlBox"><span>Box size</span><span class="tm"><select id="profile" aria-label="Box size"></select></span></label>
-        <p class="small note" id="untestedNote" hidden>Untested size, from community designs and not from the maker. Try one on your box before printing a set. To adjust it, choose Custom size, which starts from this size.</p>
-        <div class="fields" id="customFields" hidden>
-          <label class="f"><span>Width, mm</span><input class="in m" id="customW" inputmode="decimal"></label>
-          <label class="f"><span>Height, mm</span><input class="in m" id="customH" inputmode="decimal"></label>
+        <div class="f sizes" id="hlBox"><span id="sizesTitle">Label size</span>
+          <div id="sizeTypes" class="stack"></div>
+          <p class="small note" id="untestedNote" hidden>Untested size, from community designs and not from the maker. Try one on your box before printing a set. To adjust it, press Add a size and type your own width and height.</p>
+          <div class="tools"><button class="key" type="button" id="addSize"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a size</button></div>
+          <div id="sizeForm" hidden></div>
         </div>
         <div class="f" id="hlMark"><span>Your mark · prints bottom right of every label</span>
           <div class="segc" role="group" aria-label="Your mark" id="markSeg">
@@ -97,37 +97,49 @@
   <div class="tier-h"><span class="n">2</span><h2 id="a2">Label Information</h2><span class="tier-d">What's different on each label: say what's in each box</span><span class="tier-s idle" id="a2State"></span></div>
   <div class="pad">
     <div class="strips" id="a2Strips" aria-live="polite"></div>
-    <div class="tools">
+    <div class="tools" id="listTools">
       <button class="key" type="button" id="add"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add box</button>
       <button class="key" type="button" id="addCatalog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/></svg>Add standard tools</button>
+      <button class="key narrow" type="button" id="several2"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l1.500 1.500L8 5M4 12l1.500 1.500L8 11M4 18l1.500 1.500L8 17M11.500 6.500H20M11.500 12.500H20M11.500 18.500H20"/></svg>Change several</button>
+      <span class="sp narrow"></span>
+      <button class="key narrow" type="button" id="more" aria-expanded="false" aria-controls="rest">More<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+      <div class="rest" id="rest">
+      <button class="key phone" type="button" id="addCatalog2"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/></svg>Add standard tools</button>
       <button class="key" type="button" id="openGroups"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.600 3.500H4.500a1 1 0 0 0-1 1v8.100a1 1 0 0 0 .3.700l7.400 7.400a1 1 0 0 0 1.400 0l8.100-8.100a1 1 0 0 0 0-1.400L13.300 3.800a1 1 0 0 0-.7-.3Z"/><circle cx="8.500" cy="8.500" r="1.200"/></svg>Manage groups</button>
-      <span class="sp"></span>
+      <span class="sp wide"></span>
       <button class="key" type="button" id="openFile"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 19V6a1.500 1.500 0 0 1 1.500-1.500h4.500l2 2.500H19a1.500 1.500 0 0 1 1.500 1.500V19a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 19Z"/></svg>Open file</button>
       <a class="key" href="box-ctrl-template.xlsx" download><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="4.500" width="17" height="15" rx="1.500"/><path d="M3.500 9.500h17M3.500 14.500h17M10 4.500v15"/></svg>Get template</a>
       <button class="key" type="button" id="exportCsv"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.500 8.500 12 4l4.500 4.500M4.500 15v3.500a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15"/></svg>Export spreadsheet</button>
       <button class="key" type="button" id="exportList">Export backup</button>
       <button class="key" type="button" id="ghConnect"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/></svg>Connect to GitHub</button>
-      <span class="tag" id="examples" hidden>Examples</span>
-    </div>
-    <div class="tools" id="ghRow" hidden aria-label="GitHub storage">
-      <span class="small">Synced to</span><span class="mono small" id="ghRepo"></span>
-      <button class="key" type="button" id="ghSync"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 12a7.500 7.500 0 0 1-13.400 4.600M4.500 12a7.500 7.500 0 0 1 13.400-4.600M18 3.500v4h-4M6 20.500v-4h4"/></svg>Sync now</button>
-      <button class="key" type="button" id="ghTool"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M4.500 15v3.500a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15"/></svg>Get boxes from Tool Ctrl</button>
-      <span class="sp"></span>
-      <button class="key" type="button" id="ghOff">Disconnect</button>
-    </div>
-    <p class="small note" id="catalogHint" hidden>Standard tools from Festool, Milwaukee, DEWALT, Bosch and Makita are already loaded. Press Add standard tools to pick yours.</p>
-    <div id="panel" hidden></div>
-    <div class="split r listrows">
-      <div style="min-width:0">
-        <div id="boxes"></div>
-        <p class="small mono" id="fill" style="margin:8px 8px 0"></p>
+      <div class="tools" id="ghRow" hidden aria-label="GitHub storage">
+        <span class="small">Synced to</span><span class="mono small" id="ghRepo"></span>
+        <button class="key" type="button" id="ghSync"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 12a7.500 7.500 0 0 1-13.400 4.600M4.500 12a7.500 7.500 0 0 1 13.400-4.600M18 3.500v4h-4M6 20.500v-4h4"/></svg>Sync now</button>
+        <button class="key" type="button" id="ghTool"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M4.500 15v3.500a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15"/></svg>Get boxes from Tool Ctrl</button>
+        <span class="sp"></span>
+        <button class="key" type="button" id="ghOff">Disconnect</button>
       </div>
-      <div class="stack">
-        <span class="micro" id="art2Name"></span>
-        <canvas id="art2" role="img" aria-label="The selected box, as printed"></canvas>
-        <span class="small">The group name never prints.</span>
-        <label class="tick" id="hlQr"><input type="checkbox" id="qr"><span>QR codes · each label gets a code that opens its box in Tool Ctrl. Scan this one with a phone to check it.</span></label>
+      </div>
+    </div>
+    <div class="tools" id="severalBar" hidden></div>
+    <p class="small note" id="catalogHint" hidden>Standard tools from Festool, Milwaukee, DEWALT, Bosch and Makita are already loaded. Press Add standard tools to pick yours.</p>
+    <div class="listrows" id="listrows">
+      <div class="listcol">
+        <div class="listhead"><span class="small mono" id="fill"></span><span class="tag" id="examples" hidden>Examples</span><span class="sp"></span><button class="key wide" type="button" id="several"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l1.500 1.500L8 5M4 12l1.500 1.500L8 11M4 18l1.500 1.500L8 17M11.500 6.500H20M11.500 12.500H20M11.500 18.500H20"/></svg>Change several</button></div>
+        <div id="boxes" role="region" aria-label="Your labels" tabindex="0"></div>
+        <div id="severalList" role="region" aria-label="Labels to change" tabindex="0" hidden></div>
+        <div id="panel" hidden></div>
+      </div>
+      <div class="sidecol">
+        <div class="preview">
+          <span class="micro" id="art2Name"></span>
+          <div class="pv"><canvas id="art2" role="img" aria-label="The selected box, as printed"></canvas></div>
+          <span class="small" id="art2Size"></span>
+          <span class="small never">The group name never prints.</span>
+          <label class="tick" id="hlQr"><input type="checkbox" id="qr"><span>QR codes<span class="long"> · each label gets a code that opens its box in Tool Ctrl. Scan this one with a phone to check it.</span></span></label>
+        </div>
+        <div id="side" hidden></div>
+        <div id="severalForm" hidden></div>
       </div>
     </div>
   </div>
@@ -141,6 +153,7 @@
       <div class="segc" role="group" aria-label="Print route" id="routeSeg"><button type="button" data-route="liene">Liene PixCut</button><button type="button" data-route="office">Office printer</button></div>
       <span class="small mono" id="routeSize"></span>
     </div>
+    <div class="f" id="printSizes" hidden><span>Sizes in this print · each size gets its own sheets</span><div class="psizes" id="printRows"></div></div>
     <div class="split r">
       <div class="stack">
         <p class="small note" id="sheetNote" hidden></p>
@@ -148,7 +161,7 @@
       </div>
       <div class="stack">
         <div class="stack" id="lienePanel">
-          <span class="micro">Liene app settings</span>
+          <span class="micro" id="lieneTitle">Liene app settings</span>
           <p class="small note">Made for the <a href="https://www.liene-life.com/products/pixcut-s1-photo-sticker-printer-and-cutter">Liene PixCut S1</a>. Only tested on this printer, with the <a href="https://www.liene-life.com/pages/liene-photo-app-for-pixcut">Liene Photo</a> Mac app. Liene 4 × 7 sticker paper.</p>
           <div class="fields">
             <label class="f"><span>Cut border, mm</span><input class="in m" id="B" inputmode="decimal"></label>

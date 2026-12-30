@@ -517,3 +517,19 @@ test('BX-R169 codes are on by default and the switch survives export', () => {
   assert.equal(c.readList(JSON.parse(JSON.stringify(c.writeList({ ...s, qr: false })))).qr, false);
   assert.equal(c.sampleState().qr, true);
 });
+
+test('BX-A159 the label you are on is found again after the list changes', () => {
+  const list = [{ k: 'a', id: 'WW-001' }, { k: 'b', id: 'WW-002' }, { k: 'c', id: 'WW-003' }, { k: 'd', id: 'WW-004' }];
+  assert.equal(c.followLabel([list[3], list[0], list[2]], list[2], 2), 2, 'by key, wherever it moved');
+  assert.equal(c.followLabel([{ k: 'x', id: 'ww-003' }, { k: 'y', id: 'WW-009' }], list[2], 2), 0, 'by ID when the key is new');
+  assert.equal(c.followLabel([list[0], list[1], list[3]], list[2], 2), 2, 'gone, so the next one takes its place');
+  assert.equal(c.followLabel([list[0], list[1]], list[3], 3), 1, 'the last one when nothing follows');
+  assert.equal(c.followLabel([], list[0], 0), 0);
+  assert.equal(c.followLabel([{ k: 'x', id: '' }, { k: 'y', id: '' }], { k: 'z', id: '' }, 1), 1, 'blank IDs never match each other');
+});
+
+test('BX-A157 the buttons, the list and the preview are parts of one area, and only the list scrolls', () => {
+  const h = page('index.html'), css = readFileSync(new URL('../site/styles.css', import.meta.url), 'utf8');
+  for (const id of ['add', 'more', 'listrows', 'boxes', 'panel', 'art2', 'side']) assert.ok(h.indexOf(`id="${id}"`) > h.indexOf('id="area2"') && h.indexOf(`id="${id}"`) < h.indexOf('aria-labelledby="a3"'), id);
+  assert.match(css, /#boxes\{[^}]*overflow-y:auto/);
+});

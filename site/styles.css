@@ -1,4 +1,5 @@
 *{box-sizing:border-box}
+html{overflow-anchor:none}
 body{margin:0;background:var(--ground);color:var(--ink);font-family:Inter,"Helvetica Neue",Arial,sans-serif;font-size:var(--t-body);line-height:1.5;-webkit-font-smoothing:antialiased;padding:34px max(21px,env(safe-area-inset-right,0px)) 55px max(21px,env(safe-area-inset-left,0px))}
 .bench{max-width:1080px;margin-inline:auto;display:flex;flex-direction:column;gap:21px}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -111,7 +112,7 @@ textarea.in{height:auto;padding:5px 8px;line-height:1.5;resize:none;display:bloc
 .health.bad{border-color:var(--fault);background:color-mix(in srgb,var(--fault) 7%,transparent)}.health.bad b{color:var(--fault)}.health.bad b::before{background:var(--fault)}
 
 .row1{display:grid;grid-template-columns:128px 34px 34px 89px minmax(0,1fr) 55px 34px;gap:8px;align-items:center}
-.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:8px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 144px;gap:8px}
 .rowwrap{border-bottom:1px solid var(--line);display:flex;align-items:stretch}
 .rowc{flex:1;min-width:0;padding:8px;display:flex;flex-direction:column;gap:8px}
 .pick{width:21px;flex:none;padding:0;border:0;background:transparent;color:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -202,7 +203,94 @@ textarea.in{height:auto;padding:5px 8px;line-height:1.5;resize:none;display:bloc
 .coach{border-color:var(--accent)}
 .hl{outline:2px solid var(--accent);outline-offset:5px;border-radius:3px}
 .textcol{display:flex;align-items:center;gap:5px;font-size:var(--t-micro);color:var(--soft)}
-.listrows{border-top:1px solid var(--accent);padding-top:21px}
+/* label sizes: the button on a type or a label, the list of sizes, and the form (BX-U25, BX-U26, BX-S25, BX-S26) */
+.sizeb{width:100%;padding:0 8px;font:400 var(--t-cap) Inter,Arial,sans-serif;color:var(--ink);cursor:pointer;text-align:left}
+.sizeb>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sizeb>span{white-space:nowrap}
+.sizeb.auto{color:var(--soft)}
+.car{flex:none;width:0;height:0;border:4px solid transparent;border-top:5px solid var(--soft);border-bottom:0}
+.wait{display:inline-flex;align-items:center;gap:5px;color:var(--ink)}
+.wait::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--attention)}
+.sizeb.auto .wait{color:var(--soft)}
+.sizes{gap:8px}
+.stype{display:grid;grid-template-columns:89px minmax(0,1fr);gap:3px 13px;align-items:start}
+.one .stype{grid-template-columns:minmax(0,1fr)}
+.one .stn{display:none}
+.stn{font-size:var(--t-cap);font-weight:600;line-height:34px}
+.stb{display:flex;flex-direction:column;gap:3px;min-width:0}
+.stb .small:empty{display:none}
+.stb:has(.sopen:not([hidden])){grid-column:1/-1}
+.sopen{border:1px solid var(--ink);border-radius:8px;background:var(--surface);overflow:hidden}
+.sopen .sol{max-height:466px;overflow-y:auto}
+.sopen>.tools{padding:8px 13px;border-top:1px solid var(--line)}
+.sol{display:flex;flex-direction:column}
+.sol .micro{padding:8px 13px 5px;border-bottom:1px solid var(--line)}
+.so{display:grid;grid-template-columns:76px minmax(0,1fr) 15px;gap:13px;align-items:center;min-height:44px;padding:8px 13px;background:transparent;color:var(--ink);border:0;border-bottom:1px solid var(--line);font:400 var(--t-cap)/1.4 Inter,Arial,sans-serif;text-align:left;cursor:pointer;flex:none}
+.so:last-child{border-bottom:0}
+.so:hover{background:var(--ground)}
+.so[aria-pressed="true"]{background:var(--accent-tint)}
+.so:focus-visible{outline-offset:-2px}
+.sot{display:flex;flex-direction:column;min-width:0}
+.sot b{font-weight:600}
+.shape{display:flex;align-items:center;justify-content:center}
+.shape i{display:block;border:1px solid currentColor;border-radius:2px}
+.shape i.none{width:44px;height:16px;border-style:dashed;opacity:.6}
+.sidecol>.panel>.tools>.key{padding:0 9px}
+.sizepick .sol{border:1px solid var(--line);border-radius:8px}
+#sizeForm .in{background:var(--ground)}
+/* change several (BX-S27) */
+#severalBar .gp{padding:0 5px;min-width:0}
+#severalBar .segc button{white-space:nowrap}
+.several #listTools,.several #boxes,.several .preview,.several #several,.several #examples{display:none}
+#severalList{position:relative;flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-color:var(--strong) transparent}
+#severalList:focus-visible{outline-offset:-2px}
+.vr{display:grid;grid-template-columns:18px 89px minmax(0,1fr) 110px 110px 34px;gap:13px;align-items:center;min-height:34px;padding:5px 8px;border-bottom:1px solid var(--line);font-size:var(--t-cap);cursor:pointer}
+.vr input{width:18px;height:18px;margin:0;accent-color:var(--ink)}
+.vr>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vr input{overflow:visible}
+.vr b{font-weight:600}.vr b .small{font-weight:400}
+.vr>:last-child{text-align:right}
+.vr.on{background:var(--accent-tint)}
+.vh{position:sticky;top:0;z-index:1;background:var(--ground);color:var(--soft);cursor:default}
+.vg{display:flex;align-items:center;gap:8px;color:var(--soft)}
+.sevf{display:flex;flex-direction:column;gap:13px}
+.sidecol>#severalForm{flex:none;overflow:visible}
+.panel p:empty{display:none}
+/* sizes in this print (BX-S28) */
+.psizes{border:1px solid var(--strong);border-radius:8px}
+.psize{display:grid;grid-template-columns:34px 76px minmax(0,2fr) minmax(0,1fr) minmax(0,1.618fr) 89px;gap:8px 13px;align-items:center;padding:8px 13px;border-bottom:1px solid var(--line);font-size:var(--t-cap);min-height:55px}
+.psize:last-child{border-bottom:0}
+.psize.off{color:var(--soft)}
+.psize.off .shape{opacity:.6}
+.ckb{display:flex;align-items:center;min-height:34px}
+.ckb input{width:18px;height:18px;margin:0;accent-color:var(--ink)}
+.pt{display:flex;flex-direction:column;min-width:0}.pt b{font-weight:600}
+.sheets>.div,.sheets>.more{flex:1 0 100%;padding:0}
+/* The list of labels scrolls in its own frame, so the buttons and the preview stay in view (BX-R206, BX-R207).
+   --around is the height of everything else in the area, set by app.js */
+.tools{position:relative}
+.narrow,.key.phone{display:none}
+.rest{display:contents}
+#ghRow{flex:1 0 100%}
+.listrows{--lh:max(320px,calc(100vh - var(--around,360px) - 16px));border-top:1px solid var(--accent);padding-top:13px;display:grid;grid-template-columns:minmax(0,2.058fr) minmax(0,1fr);gap:34px;align-items:start}
+@supports (height:100svh){.listrows{--lh:max(320px,calc(100svh - var(--around,360px) - 16px))}}
+.listcol,.sidecol{display:flex;flex-direction:column;min-width:0;max-height:calc(var(--lh) - 14px)}
+.sidecol{gap:13px}
+.listhead{flex:none;display:flex;align-items:center;gap:8px;min-height:34px;padding:0 8px;border-bottom:1px solid var(--line)}
+#boxes{position:relative;overflow-anchor:none;flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-color:var(--strong) transparent}
+#boxes:focus-visible{outline-offset:-2px}
+#boxes .rowwrap:last-child{border-bottom:0}
+.listhead .sp{flex:1}
+.rowwrap.hl{outline-offset:-2px}
+.preview{flex:none;display:flex;flex-direction:column;gap:8px;min-width:0}
+.covered #boxes,.covered .listhead{display:none}
+.listcol>.panel,.sidecol>.panel{min-height:0;overflow-y:auto}
+.sidecol>.panel .icons,.sidecol>.panel .tlist{max-height:none;flex:1 1 auto;min-height:144px}
+.sidecol>.panel>*{flex:none}
+.picking .never,.picking #hlQr{display:none}
+/* the last row, with Close, stays in reach while the panel scrolls */
+.listcol>.panel>.tools:last-child,.sidecol>.panel>.tools:last-child{position:sticky;bottom:-13px;margin-bottom:-13px;padding:8px 0 13px;background:var(--surface);z-index:1}
+.line{display:none}
 .noticeack,.tick{display:flex;gap:8px;align-items:center;min-height:32px;font-size:var(--t-cap);color:var(--soft);cursor:pointer}
 .noticeack input,.tick input{width:18px;height:18px;margin:0;accent-color:var(--ink)}
 .noticeshow:has([hidden]){display:none}
@@ -218,10 +306,12 @@ textarea.in{height:auto;padding:5px 8px;line-height:1.5;resize:none;display:bloc
 #printArea{display:none}
 
 @media (pointer:coarse){
-  .in,.key,.tm,.guidelink,.segc button,.theme button,.noticeack,.tick{min-height:44px}
+  .in,.key,.tm,.vr,.ckb,.guidelink,.segc button,.theme button,.noticeack,.tick{min-height:44px}
   .key.sq,.theme button,.swb,.swc{min-width:44px;min-height:44px}
   .swb{padding:13px}
   details.alltools>summary{min-height:44px}
+  .stn{line-height:44px}
+  .row1{grid-template-columns:128px 44px 44px 89px minmax(0,1fr) 55px 44px}
 }
 @media (max-width:820px){
   .leds{margin-left:0}
@@ -230,10 +320,27 @@ textarea.in{height:auto;padding:5px 8px;line-height:1.5;resize:none;display:bloc
   .tier-h{padding:13px}
   .split,.split.r{grid-template-columns:minmax(0,1fr);gap:21px}
   .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .row1{grid-template-columns:44px 44px minmax(0,1fr) 55px 44px}
-  .row1 .gp{grid-column:1/-1;grid-row:1}
-  .row1 .nm{grid-column:1/-1;grid-row:3}
-  .row2{grid-template-columns:minmax(0,1fr)}
+  .row1{grid-template-columns:134px 44px 44px 113px minmax(0,1fr) 55px 44px}
+  .narrow{display:block}.key.narrow{display:inline-flex}
+  .rest{display:none}
+  .rest.open{display:flex;flex-direction:column;gap:8px;position:absolute;right:0;top:calc(100% + 8px);z-index:10;width:min(288px,100%);max-height:min(610px,70vh);overflow-y:auto;padding:13px;background:var(--surface);border:1px solid var(--strong);border-radius:8px;box-shadow:0 13px 34px rgba(12,11,9,.15)}
+  .rest .key{justify-content:flex-start}
+  .rest .sp{display:none}
+  .rest #ghRow{flex:none;flex-direction:column;align-items:stretch;border-top:1px solid var(--line);padding-top:8px}
+  .listrows{display:flex;flex-direction:column;gap:13px;max-height:var(--lh);align-items:stretch}
+  .listcol{order:1;max-height:none;min-height:0;flex:0 1 auto}
+  .sidecol{display:contents}
+  .sidecol>.panel{order:1;flex:0 1 auto}
+  .picking .listcol{display:none}
+  .key.wide{display:none}
+  .sidecol>#severalForm{order:2}
+  .sevf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .several #severalTitle{display:none}
+  .preview{display:grid;grid-template-columns:227px minmax(0,1fr);grid-template-rows:auto auto;align-content:center;gap:3px 13px}
+  .preview .micro{align-self:end}
+  .preview{grid-template-rows:auto auto auto}.preview .pv{grid-row:1/4}
+  .preview .tick{align-self:start}
+  .preview .never,.preview .long{display:none}
   .segc{max-width:100%}
   .segc button{padding:0 8px}
   .in{height:44px;font-size:16px}.in.m{font-size:16px}
@@ -257,3 +364,34 @@ textarea.in{height:auto;padding:5px 8px;line-height:1.5;resize:none;display:bloc
 
 /* phones: hang the All WOODWERD tools menu from the full-width strip, so it can't run off the left edge */
 @media (max-width:767px){details.alltools,details.kitmenu{position:static}.toolmenu{left:0;right:0;width:auto;max-width:none}}
+/* short windows, such as a small iPad on its side: a smaller preview while a picker is open */
+@media (min-width:821px) and (max-height:860px){
+  #area2 .pad{gap:13px}
+  .picking .preview{display:grid;grid-template-columns:144px minmax(0,1fr);gap:3px 13px;align-items:center}
+  .picking .preview .pv{grid-row:1/3}
+  .picking .preview .micro{align-self:end}
+  .picking #art2Size{align-self:start}
+}
+/* phones: one line per label, and the one you tap opens (BX-R213) */
+@media (max-width:680px){
+  .key.phone{display:inline-flex}
+  #addCatalog,#area2 .tier-d{display:none}
+  .row1{grid-template-columns:44px 44px minmax(0,1fr) 55px 44px}
+  .row1 .gp{grid-column:1/-1;grid-row:1}
+  .row1 .nm{grid-column:1/-1;grid-row:3}
+  .row2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #severalBar .segc{flex:1 0 100%}#severalBar .segc button{flex:1}#severalBar .gp{flex:1 1 89px}#severalBar .sp{display:none}#severalBar .key{padding:0 8px}
+  .vr{grid-template-columns:18px 89px minmax(0,1fr) 21px}
+  .vr>:nth-child(4),.vr>:nth-child(5){display:none}
+  .psize{grid-template-columns:34px minmax(0,1fr);gap:3px 8px;align-items:start}
+  .psize .shape{display:none}.psize>:nth-child(n+4){grid-column:2}.psize .key{justify-self:start}
+  .rowwrap:not(.sel) .rowc,.rowwrap:not(.sel) .pick,.rowwrap.sel .line{display:none}
+  .line{display:grid;grid-template-columns:89px minmax(0,1fr) auto 21px;gap:8px;align-items:center;width:100%;min-height:55px;padding:0 13px 0 29px;border:0;background:transparent;color:var(--ink);font:400 var(--t-cap) Inter,Arial,sans-serif;text-align:left;cursor:pointer}
+  .line b{font-size:var(--t-body);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .line .mono:last-child{text-align:right}
+  .line:focus-visible{outline-offset:-2px}
+  .rowwrap.flag .line{box-shadow:inset 3px 0 0 var(--attention)}
+  .preview{grid-template-columns:140px minmax(0,1fr)}
+  #area2 .tools .narrow:not(.sp){padding:0 11px}
+  .listhead{padding-inline:0}
+}

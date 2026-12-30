@@ -25,11 +25,144 @@ export const CUSTOM = { W: { min: 30, max: 166, name: 'Width' }, H: { min: 12, m
 export const INPUTS = { B: { min: 0, max: 3, name: 'Cut border' }, G: { min: 1.5, max: 12, name: 'Space between cuts' } };
 export const DEFAULTS = { B: 1.5, G: 1.9 };
 
-export function profileSize(s) {
-  const p = PROFILES.find((x) => x.id === s.profile);
-  if (p) return { sticker: p.sticker, card: p.card, fits: p.fits, status: p.status, untested: !!p.untested };
-  const v = [s.custom.W, s.custom.H];
-  return { sticker: v, card: v, fits: 'Custom size', status: 'Custom' };
+// ---------- label sizes (BX-R180 to BX-R190) ----------
+// Every label has a size: its own, or the one for its type. The type is read from its ID.
+export const TYPES = [
+  { id: 'box', name: 'Boxes', one: 'box' },
+  { id: 'drawer', name: 'Drawers', one: 'drawer', after: 'box' },
+  { id: 'side', name: 'Drawer sides', one: 'drawer side', after: 'drawer' },
+];
+const typeOf = (id) => TYPES.find((t) => t.id === id);
+export const SIZE_NAME = 24, MAX_SIZES = 12;
+export const startSizes = () => ({ sizes: [], sizeFor: { box: PROFILES[0].id, drawer: '', side: '' } });
+// BX-R183: WW-016-D2 is a drawer, tray or bin in WW-016, and the same with < or > is one side of it
+export function labelType(id) {
+  const m = String(id || '').trim().match(/\d-[DTB]\d+\s*([<>])?$/i);
+  return !m ? 'box' : m[1] ? 'side' : 'drawer';
+}
+const built = (p) => ({ id: p.id, name: p.name, w: p.sticker[0], h: p.sticker[1], status: p.status, untested: !!p.untested, own: false });
+const mine = (z) => ({ id: z.id, name: z.name, w: z.w, h: z.h, status: z.w && z.h ? (z.checked ? 'Checked on my box' : 'Not test printed') : 'Not measured', untested: false, own: true });
+export const allSizes = (s) => [...(s.sizes || []).map(mine), ...PROFILES.map(built)];
+export function sizeById(s, id) {
+  const z = id && (s.sizes || []).find((x) => x.id === id); if (z) return mine(z);
+  const p = id && PROFILES.find((x) => x.id === id); return p ? built(p) : null;
+}
+export const measured = (z) => !!(z && z.w && z.h);
+export const dims = (z) => (measured(z) ? `${z.w} × ${z.h}` : 'Not measured');
+// BX-R184: drawer sides follow drawers, and drawers follow boxes, until they have a size
+export function typeSizeId(s, type) {
+  for (let t = typeOf(type); t; t = typeOf(t.after)) if (sizeById(s, s.sizeFor?.[t.id])) return s.sizeFor[t.id];
+  return PROFILES[0].id;
+}
+export const typeSize = (s, type) => sizeById(s, typeSizeId(s, type));
+export const ownSize = (s, b) => sizeById(s, b?.size);
+export const labelSize = (s, b) => ownSize(s, b) || typeSize(s, labelType(b?.id));
+export const typeCount = (s, type) => s.boxes.filter((b) => labelType(b.id) === type).length;
+export const typesInUse = (s) => TYPES.filter((t) => t.id === 'box' || s.boxes.some((b) => labelType(b.id) === t.id));
+export function sizeNameError(s, name, id) {
+  const n = String(name).trim();
+  if (!n) return 'A size needs a name.';
+  if (n.length > SIZE_NAME) return `A size name holds up to ${SIZE_NAME} characters.`;
+  if (allSizes(s).some((z) => z.id !== id && z.name.toLowerCase() === n.toLowerCase())) return `There's already a size called ${n}.`;
+  return '';
+}
+// Labels that would move if this size went away or changed
+export const sizeUse = (s, id) => s.boxes.filter((b) => labelSize(s, b).id === id).length;
+// BX-R186: its labels go back to the size for their type. The Boxes size can be changed but not removed.
+export function removeSize(s, id) {
+  if (typeSizeId(s, 'box') === id || !(s.sizes || []).some((z) => z.id === id)) return -1;
+  const moved = sizeUse(s, id);
+  s.boxes.forEach((b) => { if (b.size === id) delete b.size; });
+  for (const t of TYPES) if (s.sizeFor[t.id] === id) s.sizeFor[t.id] = '';
+  s.sizes = s.sizes.filter((z) => z.id !== id);
+  return moved;
+}
+// Has this list used anything beyond one built-in size? Until it does, the saved file is the same as before.
+export const sizesInUse = (s) => !!(s.sizes?.length || s.sizeFor?.drawer || s.sizeFor?.side || s.boxes?.some((b) => b.size));
+
+// BX-R197: a list from before sizes. Its one size becomes the Boxes size, and a custom size is kept as a saved one.
+// The ID comes from the numbers, so two devices make the same size.
+const START_CUSTOM = { W: 120, H: 25 };
+function sizesFromOld(profile, custom) {
+  const on = profile === 'custom', keep = custom && (on || custom.W !== START_CUSTOM.W || custom.H !== START_CUSTOM.H);
+  const z = keep ? { id: `c${custom.W}x${custom.H}`.replace(/\./g, '-'), name: 'My custom size', w: custom.W, h: custom.H, checked: false } : null;
+  return { sizes: z ? [z] : [], sizeFor: { box: on && z ? z.id : PROFILES.some((p) => p.id === profile) ? profile : PROFILES[0].id, drawer: '', side: '' } };
+}
+// BX-R199: the Boxes size written the old way, for a tab or device still on an older version
+export function oldSize(s) {
+  if (!s.sizeFor) return { profile: s.profile, custom: s.custom };
+  const z = typeSize(s, 'box');
+  if (!z.own) return { profile: z.id, custom: s.custom || { ...START_CUSTOM } };
+  return measured(z) ? { profile: 'custom', custom: { W: z.w, H: z.h } } : { profile: PROFILES[0].id, custom: s.custom || { ...START_CUSTOM } };
+}
+// BX-R199: a copy written by an older version says nothing about sizes, so they come from the copy before it.
+// If that older version changed the box size, the change counts.
+export function withSizes(doc, from) {
+  const d = clone(doc);
+  if (d.sizesRev >= 1) return d;
+  const old = sizesFromOld(d.profile, d.custom);
+  if (!from) return Object.assign(d, old);
+  const was = byKey(from.boxes, 'k'), wrote = oldSize(from);
+  d.sizes = clone(from.sizes || []); d.sizeFor = { ...from.sizeFor };
+  if (d.profile !== wrote.profile || (d.profile === 'custom' && !same(d.custom, wrote.custom))) {
+    d.sizeFor.box = old.sizeFor.box;
+    for (const z of old.sizes) if (z.id === old.sizeFor.box && !d.sizes.some((x) => x.id === z.id)) d.sizes.push(z);
+  }
+  for (const b of d.boxes || []) { const z = was.get(b.k)?.size; if (z) b.size = z; }
+  return d;
+}
+
+// What a size leaves off, said before it's chosen (BX-R189), from a label with everything on it
+const FULL_LABEL = { id: 'WW-001', name: 'ROUTER', kind: 'Router', c1: 'Router · edge guide', c2: 'Collets', icon: 'router' };
+export const andList = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+export const leftWords = (dropped) => andList([...new Set(dropped.map((d) => (d.startsWith('contents') ? 'contents' : d)))].map((d) => (d === 'contents' ? d : `the ${d}`)));
+export function sizeShows(s, z, measure, hasMark = true) {
+  if (!measured(z)) return 'Labels wait until you add a width and height';
+  const l = layout(FULL_LABEL, z.w, z.h, s.inputs.B, measure, hasMark, s.owner, s.qr !== false), small = l.small.filter((x) => x !== 'name');
+  const off = l.dropped.length ? `Leaves off ${leftWords(l.dropped)}` : '';
+  return [off, small.length ? `The ${andList(small)} ${small.length === 1 ? 'is' : 'are'} too small` : ''].filter(Boolean).join('. ') || 'Shows everything';
+}
+
+// BX-R191 to BX-R193: what prints, one size to a sheet. off holds the sizes unticked for this print.
+export function printPlan(s, { off = new Set(), route = s.route } = {}) {
+  const rows = [], find = (key, make) => rows.find((x) => x.key === key) || (rows.push(make()), rows[rows.length - 1]);
+  const order = (b) => (ownSize(s, b) ? TYPES.length + allSizes(s).findIndex((z) => z.id === b.size) : TYPES.findIndex((t) => t.id === labelType(b.id)));
+  const list = s.boxes.map((b, i) => ({ b, i, o: order(b) })).filter(({ b }) => String(b.name).trim() && clampQty(b.qty)).sort((x, y) => x.o - y.o || x.i - y.i);
+  for (const { b, i } of list) {
+    const own = ownSize(s, b), z = own || typeSize(s, labelType(b.id)), part = own ? z.name : typeOf(labelType(b.id)).name;
+    const row = find(measured(z) ? `${z.w}x${z.h}` : own ? z.id : labelType(b.id), () => ({ key: measured(z) ? `${z.w}x${z.h}` : own ? z.id : labelType(b.id), size: z, parts: [], at: [], own: 0, count: 0 }));
+    if (!row.parts.includes(part)) row.parts.push(part);
+    row.at.push(i); row.count += clampQty(b.qty); if (own) row.own += clampQty(b.qty);
+  }
+  for (const row of rows) {
+    const z = row.size; row.measured = measured(z); row.on = row.measured && !off.has(row.key);
+    row.cap = !row.measured ? { n: 0 } : route === 'office' ? officeCapacity(z.w, z.h, s.paper) : lieneCapacity(z.w, z.h, s.inputs);
+    row.labels = labelList(row.at.sort((a, b) => a - b).map((i) => s.boxes[i])); // list order within a size
+    row.pages = pages(row.labels, row.cap.n); row.sheets = row.pages.length; row.title = andList(row.parts);
+  }
+  const on = rows.filter((x) => x.on), wait = rows.filter((x) => !x.measured), sum = (a, f) => a.reduce((n, x) => n + f(x), 0);
+  return { rows, on, wait, labels: sum(on, (x) => x.count), sheets: sum(on, (x) => x.sheets), waiting: sum(wait, (x) => x.count), all: sum(rows, (x) => x.count) };
+}
+
+// ---------- change several (BX-R203 to BX-R205, BX-R215) ----------
+// A drawer whose left and right labels are both on the list doesn't print as one label
+export function hasSides(boxes, b) {
+  if (labelType(b.id) !== 'drawer') return false;
+  const id = String(b.id).trim().toUpperCase();
+  return boxes.some((x) => labelType(x.id) === 'side' && String(x.id).trim().toUpperCase().replace(/\s*[<>]$/, '') === id);
+}
+export function selectAll(boxes, shown) { const left = shown.filter((b) => hasSides(boxes, b)); return { pick: shown.filter((b) => !left.includes(b)), left }; }
+// size: undefined leaves it, '' is automatic, or a size ID. qty: null leaves it.
+export function changeSeveral(boxes, picked, { size, qty = null } = {}) {
+  let n = 0;
+  for (const b of boxes) {
+    if (!picked.has(b.k)) continue;
+    const was = [b.size || '', b.qty];
+    if (size !== undefined) { if (size) b.size = size; else delete b.size; }
+    if (qty != null) b.qty = clampQty(qty);
+    if (was[0] !== (b.size || '') || was[1] !== b.qty) n++;
+  }
+  return n;
 }
 
 export function rangeError(r, raw) {
@@ -134,7 +267,7 @@ export const exampleBoxes = () => [
 // The tutorial's sample list (BX-R122)
 export const SAMPLE_LOGO = { kind: 'img', src: 'woodwerd-sample-logo.png', file: 'woodwerd-sample-logo.png', w: 640, h: 296, sample: true };
 export const sampleState = () => ({
-  profile: 'sys-standard', custom: { W: 120, H: 25 }, mark: { ...SAMPLE_LOGO }, owner: 'Property of WOODWERD', qr: true, prefix: 'BOX-', startNo: 1, extraCols: [],
+  ...startSizes(), sizesRev: 0, custom: { W: 120, H: 25 }, mark: { ...SAMPLE_LOGO }, owner: 'Property of WOODWERD', qr: true, prefix: 'BOX-', startNo: 1, extraCols: [],
   groups: startGroups(), boxes: exampleBoxes().filter((b) => ['BOX-001', 'BOX-002', 'BOX-005'].includes(b.id)), inputs: { ...DEFAULTS }, route: 'liene', paper: 'letter', sel: 0,
 });
 
@@ -336,11 +469,11 @@ export function parseCsv(text) {
 }
 
 export const BAD_COLUMNS = 'That file has no Name column.';
-const KNOWN = ['id', 'name', 'kind', 'contents', 'contents 1', 'contents 2', 'group', 'palette', 'icon', 'quantity'];
+const KNOWN = ['id', 'name', 'kind', 'contents', 'contents 1', 'contents 2', 'group', 'palette', 'icon', 'quantity', 'label size'];
 
 export function readTable(table) {
   const head = (table[0] || []).map((h) => String(h).trim().toLowerCase()), col = (n) => head.indexOf(n);
-  const cn = col('name'), ck = col('kind'), cid = col('id'), cc = col('contents'), c1 = col('contents 1'), c2 = col('contents 2'), ci = col('icon'), cq = col('quantity');
+  const cn = col('name'), ck = col('kind'), cid = col('id'), cc = col('contents'), c1 = col('contents 1'), c2 = col('contents 2'), ci = col('icon'), cq = col('quantity'), cz = col('label size');
   const cg = col('group') >= 0 ? col('group') : col('palette');
   if (cn < 0) return { error: BAD_COLUMNS, rows: [], skipped: [], kept: [], iconNotes: [] };
   const raw = (table[0] || []).map((h) => String(h).trim()), keptAt = head.map((h, i) => (h && !KNOWN.includes(h) && head.indexOf(h) === i ? i : -1)).filter((i) => i >= 0);
@@ -365,31 +498,35 @@ export function readTable(table) {
     if (icon && !ICONS[icon]) { iconNotes.push(`Row ${n}: no icon called ${icon}, so it has none.`); icon = ''; }
     const extra = {};
     keptAt.forEach((k) => { const v = String(r[k] ?? ''); if (v !== '') extra[raw[k]] = v; });
-    rows.push({ id, name, kind, c1: lines[0] || '', c2: lines[1] || '', group, icon, qty, extra });
+    rows.push({ id, name, kind, c1: lines[0] || '', c2: lines[1] || '', group, icon, qty, extra, size: get(cz), row: n });
   });
   return { rows, skipped, kept, iconNotes };
 }
 
 // Works out the boxes and any new groups. Nothing changes until the result is applied.
 export function planImport(state, read, base = state.boxes) {
-  const groups = state.groups.map((g) => ({ ...g })), added = [], made = [...base];
+  const groups = state.groups.map((g) => ({ ...g })), added = [], made = [...base], sizeNotes = [];
+  // BX-R201: a size by its name. Blank is automatic, and one Box Ctrl doesn't know is noted and left automatic.
+  const sizeCalled = (n) => allSizes(state).find((z) => z.name.toLowerCase() === n.toLowerCase());
   const boxes = read.rows.map((r) => {
     let g = r.group ? groups.find((x) => x.name.toLowerCase() === r.group.toLowerCase()) : groups.find((x) => x.id === OTHER);
     if (!g) { g = { id: slug(), name: r.group, color: nextColour(groups) }; groups.push(g); added.push(g.name); }
     const b = { id: r.id || nextId(made, state.prefix, state.startNo || 1), name: r.name, kind: r.kind, c1: r.c1, c2: r.c2, groupId: g.id, icon: r.icon, qty: r.qty, extra: r.extra };
+    const z = r.size ? sizeCalled(r.size) : null;
+    if (z) b.size = z.id; else if (r.size) sizeNotes.push(`Row ${r.row}: no label size called ${r.size}, so it's automatic.`);
     made.push(b);
     return b;
   });
-  return { boxes, groups, added, skipped: read.skipped, kept: read.kept, iconNotes: read.iconNotes };
+  return { boxes, groups, added, skipped: read.skipped, kept: read.kept, iconNotes: read.iconNotes, sizeNotes };
 }
 
 // The everyday list: opens in any spreadsheet and opens back in here (BX-R134).
 // The byte order mark tells Excel it's UTF-8, so · and → survive.
 const cell = (v) => { const t = String(v ?? ''); return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
 export function writeCsv(s) {
-  const cols = s.extraCols || [], name = (id) => (s.groups.find((g) => g.id === id) || {}).name || '';
-  const rows = [['ID', 'Name', 'Kind', 'Contents', 'Group', 'Icon', 'Quantity', ...cols]];
-  s.boxes.forEach((b) => rows.push([b.id, b.name, b.kind, [b.c1, b.c2].filter(Boolean).join('|'), name(b.groupId), b.icon, b.qty, ...cols.map((h) => (b.extra || {})[h] ?? '')]));
+  const cols = (s.extraCols || []).filter((h) => h.toLowerCase() !== 'label size'), name = (id) => (s.groups.find((g) => g.id === id) || {}).name || '';
+  const rows = [['ID', 'Name', 'Kind', 'Contents', 'Group', 'Icon', 'Quantity', 'Label size', ...cols]];
+  s.boxes.forEach((b) => rows.push([b.id, b.name, b.kind, [b.c1, b.c2].filter(Boolean).join('|'), name(b.groupId), b.icon, b.qty, ownSize(s, b)?.name || '', ...cols.map((h) => (b.extra || {})[h] ?? '')]));
   return '\uFEFF' + rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 export const mergeCols = (a, b) => [...a, ...b.filter((h) => !a.some((x) => x.toLowerCase() === h.toLowerCase()))];
@@ -456,6 +593,17 @@ const num = (v, r, d) => { const f = parseFloat(v); return isFinite(f) && f >= r
 
 const readExtra = (e) => Object.fromEntries(Object.entries(e && typeof e === 'object' ? e : {}).slice(0, 200).map(([k, v]) => [text(k, 200), text(v, 5000)]));
 
+function readSizes(o) {
+  const seen = new Set(PROFILES.map((p) => p.id)), sizes = [];
+  for (const z of (Array.isArray(o.sizes) ? o.sizes : []).slice(0, 40)) {
+    const id = text(z?.id, 40); if (!/^[a-z0-9-]{1,40}$/i.test(id) || seen.has(id)) continue;
+    const w = num(z.w, CUSTOM.W, null), h = num(z.h, CUSTOM.H, null), ok = w != null && h != null;
+    seen.add(id); sizes.push({ id, name: text(z.name, SIZE_NAME).trim() || 'Size', w: ok ? w : null, h: ok ? h : null, checked: ok && !!z.checked });
+  }
+  const at = (v) => (seen.has(v) ? v : ''), f = o.sizeFor || {};
+  return { sizes, sizeFor: { box: at(f.box) || PROFILES[0].id, drawer: at(f.drawer), side: at(f.side) } };
+}
+
 export function readList(o) {
   if (!o || typeof o !== 'object' || !Array.isArray(o.boxes)) throw new Error('not a list');
   const groups = (Array.isArray(o.groups) ? o.groups : []).map((g) => {
@@ -466,10 +614,13 @@ export function readList(o) {
   if (!groups.some((g) => g.id === OTHER)) groups.push(startGroups().find((g) => g.id === OTHER));
   const rev = { groups, groupsRev: o.groupsRev >= GROUPS_REV ? GROUPS_REV : 0 }, groupsAdded = addStartGroups(rev);
   const ids = new Set(groups.map((g) => g.id)), i = o.inputs || {};
+  const profile = PROFILES.some((p) => p.id === o.profile) || o.profile === 'custom' ? o.profile : PROFILES[0].id;
+  const custom = { W: num(o.custom?.W, CUSTOM.W, 120), H: num(o.custom?.H, CUSTOM.H, 25) };
+  const known = o.sizesRev >= 1, z = known ? readSizes(o) : sizesFromOld(profile, custom), sizeIds = new Set(allSizes(z).map((x) => x.id));
+  const sizesLost = o.boxes.filter((b) => b.size && !sizeIds.has(b.size)).length; // BX-E30
   return {
     groupsRev: GROUPS_REV, groupsAdded,
-    profile: PROFILES.some((p) => p.id === o.profile) || o.profile === 'custom' ? o.profile : PROFILES[0].id,
-    custom: { W: num(o.custom?.W, CUSTOM.W, 120), H: num(o.custom?.H, CUSTOM.H, 25) },
+    profile, custom, sizesRev: known ? 1 : 0, sizes: z.sizes, sizeFor: z.sizeFor, sizesLost,
     extraCols: Array.isArray(o.extraCols) ? o.extraCols.map((h) => text(h, 200)).filter(Boolean).slice(0, 200) : [],
     mark: readMark(o.mark), owner: clipOwner(o.owner), qr: o.qr !== false, prefix: text(o.prefix, LIMITS.prefix) || 'BOX-', startNo: clampStart(o.startNo) || 1, groups,
     inputs: { B: num(i.B, INPUTS.B, DEFAULTS.B), G: num(i.G, INPUTS.G, DEFAULTS.G) },
@@ -477,11 +628,14 @@ export function readList(o) {
     boxes: o.boxes.map((b) => ({
       id: text(b.id, LIMITS.id), name: text(b.name, LIMITS.name), kind: text(b.kind, LIMITS.kind), c1: text(b.c1, LIMITS.c), c2: text(b.c2, LIMITS.c),
       groupId: ids.has(b.groupId) ? b.groupId : OTHER, icon: ICONS[b.icon] ? b.icon : '', qty: clampQty(b.qty), extra: readExtra(b.extra),
-      k: /^[a-z0-9]{4,24}$/.test(b.k || '') ? b.k : boxKey(),
+      k: /^[a-z0-9]{4,24}$/.test(b.k || '') ? b.k : boxKey(), ...(sizeIds.has(b.size) ? { size: b.size } : {}),
     })),
   };
 }
-export const writeList = (s) => ({ version: 1, groupsRev: s.groupsRev >= GROUPS_REV ? GROUPS_REV : 0, extraCols: s.extraCols || [], profile: s.profile, custom: s.custom, mark: s.mark, owner: s.owner, qr: s.qr !== false, prefix: s.prefix, startNo: s.startNo || 1, groups: s.groups, inputs: s.inputs, route: s.route, paper: s.paper, boxes: s.boxes });
+export function writeList(s) {
+  const o = { version: 1, groupsRev: s.groupsRev >= GROUPS_REV ? GROUPS_REV : 0, extraCols: s.extraCols || [], ...oldSize(s), mark: s.mark, owner: s.owner, qr: s.qr !== false, prefix: s.prefix, startNo: s.startNo || 1, groups: s.groups, inputs: s.inputs, route: s.route, paper: s.paper, boxes: s.boxes };
+  return s.sizesRev >= 1 ? { ...o, sizesRev: 1, sizes: s.sizes, sizeFor: s.sizeFor } : o; // BX-R198
+}
 
 // A list file needs the acknowledgement only when it brings a logo not already here (BX-R110)
 export const newLogo = (current, incoming) => incoming.kind === 'img' && !(current.kind === 'img' && current.src === incoming.src);
@@ -489,6 +643,13 @@ export const newLogo = (current, incoming) => incoming.kind === 'img' && !(curre
 // ---------- GitHub storage (BX-R145 to BX-R157) ----------
 // BX-R153: a hidden key on each box, never printed or in a spreadsheet, so boxes match across devices
 export const boxKey = () => 'b' + Math.random().toString(36).slice(2, 12).padEnd(10, '0');
+// Where a label sits after the list changes under it: by its key, then its ID, then the place it had (BX-R210)
+export function followLabel(boxes, label, index) {
+  const last = Math.max(0, boxes.length - 1), k = label?.k, id = String(label?.id || '').trim().toUpperCase();
+  let i = k ? boxes.findIndex((b) => b.k === k) : -1;
+  if (i < 0 && id) i = boxes.findIndex((b) => String(b.id || '').trim().toUpperCase() === id);
+  return i < 0 ? Math.min(Math.max(0, index), last) : i;
+}
 export function withKeys(boxes) { for (const b of boxes) if (!b.k) b.k = boxKey(); return boxes; }
 
 // A short fingerprint of the stored logo, so a sync knows when it changed
@@ -504,7 +665,8 @@ export function docMark(m) {
   if (m?.kind === 'img') return { kind: 'img', path: LOGO_FILE, hash: m.hash || logoHash(m.src), file: m.file, w: m.w, h: m.h, origW: m.origW };
   return m || { kind: 'none' };
 }
-export const listDoc = (s) => ({ ...writeList(s), mark: docMark(s.mark), boxes: s.boxes.map((b) => ({ ...b })) });
+// A full copy, so a later edit to a group, a size or a print setting can't change the synced copy it's compared with
+export const listDoc = (s) => clone({ ...writeList(s), mark: docMark(s.mark) });
 // Reads box-ctrl.json from the repo. The logo stays a pointer until its file is fetched.
 export function readDoc(o) {
   const r = readList({ ...o, mark: o?.mark?.kind === 'img' ? { kind: 'none' } : o?.mark });
@@ -518,8 +680,8 @@ export const same = (a, b) => stable(a) === stable(b);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const byKey = (list, key) => new Map((list || []).map((x) => [x[key], x]));
 const SETTINGS = ['profile', 'custom', 'owner', 'qr', 'prefix', 'startNo', 'inputs', 'route', 'paper', 'mark', 'extraCols'];
-const SETTING_NAMES = { profile: 'Box size', custom: 'Custom size', owner: 'Owner line', qr: 'QR codes', prefix: 'ID prefix', startNo: 'Start numbering at', inputs: 'Print settings', route: 'Print route', paper: 'Paper', mark: 'Your mark', extraCols: 'Kept columns' };
-const FIELD_NAMES = { id: 'ID', name: 'Name', kind: 'Kind', c1: 'Contents line 1', c2: 'Contents line 2', groupId: 'Group', icon: 'Icon', qty: 'Quantity', extra: 'Kept columns', color: 'Colour', text: 'Text colour' };
+const SETTING_NAMES = { profile: 'Boxes size', custom: 'Custom size', owner: 'Owner line', qr: 'QR codes', prefix: 'ID prefix', startNo: 'Start numbering at', inputs: 'Print settings', route: 'Print route', paper: 'Paper', mark: 'Your mark', extraCols: 'Kept columns' };
+const FIELD_NAMES = { id: 'ID', name: 'Name', kind: 'Kind', c1: 'Contents line 1', c2: 'Contents line 2', groupId: 'Group', icon: 'Icon', qty: 'Quantity', extra: 'Kept columns', color: 'Colour', text: 'Text colour', size: 'Label size', w: 'Width', h: 'Height', checked: 'Checked on my box' };
 const LISTS = [['boxes', 'k'], ['groups', 'id']];
 
 // What changed between two copies, for the commit message and the waiting count (BX-R149, BX-R155)
@@ -529,7 +691,7 @@ export function diffLists(base, cur) {
   for (const [k, x] of C) { if (!B.has(k)) d.added.push(x.id || x.name); else if (!same(B.get(k), x)) d.changed.push(x.id || x.name); }
   for (const [k, x] of B) if (!C.has(k)) d.removed.push(x.id || x.name);
   if (!same(base?.groups, cur?.groups)) d.groups = 1;
-  d.settings = SETTINGS.filter((f) => !same(base?.[f], cur?.[f])).length;
+  d.settings = SETTINGS.filter((f) => !same(base?.[f], cur?.[f])).length + (cur?.sizesRev >= 1 && !(same(base?.sizes, cur.sizes) && same(base?.sizeFor, cur.sizeFor)) ? 1 : 0);
   d.total = d.added.length + d.changed.length + d.removed.length + d.groups + d.settings;
   return d;
 }
@@ -540,7 +702,7 @@ export function listCommitMessage(base, cur) {
   if (d.changed.length) parts.push(n(d.changed, 'changed'));
   if (d.removed.length) parts.push(n(d.removed, 'removed'));
   if (d.groups) parts.push('groups changed');
-  if (d.settings) parts.push(!same(base.mark, cur.mark) ? 'mark changed' : 'settings changed');
+  if (d.settings) parts.push(!same(base.mark, cur.mark) ? 'mark changed' : !same(base.sizes, cur.sizes) || !same(base.sizeFor, cur.sizeFor) ? 'label sizes changed' : 'settings changed');
   return `Box Ctrl: ${parts.join(', ') || 'no changes'}`;
 }
 
@@ -551,7 +713,14 @@ export function mergeLists(base, local, remote) {
   if (base && !(base.groupsRev >= GROUPS_REV)) { base = clone(base); base.groups = base.groups || []; addStartGroups(base); }
   base = base || { boxes: [], groups: [] };
   const out = { groupsRev: Math.max(local.groupsRev || 0, remote.groupsRev || 0) }, conflicts = [];
-  for (const [kind, key] of LISTS) {
+  // BX-R198, BX-R199: sizes merge like groups do, once any copy has them
+  const sized = [base, local, remote].some((d) => d.sizesRev >= 1);
+  if (sized) {
+    base = base.boxes.length || base.profile ? withSizes(base) : base;
+    local = withSizes(local, base.sizeFor ? base : null); remote = withSizes(remote, base.sizeFor ? base : local);
+    out.sizesRev = 1;
+  }
+  for (const [kind, key] of sized ? [...LISTS, ['sizes', 'id']] : LISTS) {
     const B = byKey(base[kind], key), L = byKey(local[kind], key), R = byKey(remote[kind], key), list = [];
     const order = [...(remote[kind] || []).map((x) => x[key]), ...(local[kind] || []).map((x) => x[key]).filter((k) => !R.has(k))];
     for (const k of order) {
@@ -565,13 +734,22 @@ export function mergeLists(base, local, remote) {
         const lv = l[f], rv = r[f], bv = b?.[f];
         if (same(lv, rv) || same(rv, bv)) m[f] = lv;
         else if (same(lv, bv)) m[f] = rv;
-        else { m[f] = lv; conflicts.push({ kind, key: k, field: f, local: lv, remote: rv, label: `${kind === 'boxes' ? l.id || l.name || 'A box' : `${l.name} group`} · ${FIELD_NAMES[f] || f}` }); }
+        else { m[f] = lv; conflicts.push({ kind, key: k, field: f, local: lv, remote: rv, label: `${kind === 'boxes' ? l.id || l.name || 'A box' : `${l.name} ${kind === 'sizes' ? 'size' : 'group'}`} · ${FIELD_NAMES[f] || f}` }); }
       }
       list.push(m);
     }
     out[kind] = clone(list);
   }
+  if (sized) {
+    out.sizeFor = {};
+    for (const t of TYPES) {
+      const lv = local.sizeFor[t.id], rv = remote.sizeFor[t.id], bv = base.sizeFor?.[t.id];
+      out.sizeFor[t.id] = !same(lv, bv) || same(rv, bv) ? lv : rv;
+      if (!same(lv, rv) && !same(lv, bv) && !same(rv, bv)) conflicts.push({ kind: 'sizeFor', key: t.id, field: t.id, local: lv, remote: rv, label: `Size for ${t.name.toLowerCase()}` });
+    }
+  }
   for (const f of SETTINGS) {
+    if (sized && (f === 'profile' || f === 'custom')) continue; // written from the Boxes size below
     const lv = local[f], rv = remote[f], bv = base[f];
     if (same(lv, rv) || same(rv, bv)) out[f] = clone(lv);
     else if (same(lv, bv)) out[f] = clone(rv);
@@ -581,11 +759,23 @@ export function mergeLists(base, local, remote) {
   if (!out.groups.some((g) => g.id === OTHER)) out.groups.push(startGroups().find((g) => g.id === OTHER));
   const gids = new Set(out.groups.map((g) => g.id));
   for (const b of out.boxes) if (!gids.has(b.groupId)) b.groupId = OTHER; // a group removed on one side
+  if (sized) tidySizes(out, local.custom);
   return { list: { version: 1, ...out }, conflicts };
+}
+// A size removed on one side leaves no label pointing at it, and the old way of writing it follows
+function tidySizes(list, custom) {
+  const ids = new Set(allSizes(list).map((z) => z.id));
+  for (const t of TYPES) if (!ids.has(list.sizeFor[t.id])) list.sizeFor[t.id] = t.id === 'box' ? PROFILES[0].id : '';
+  for (const b of list.boxes) if (!b.size || !ids.has(b.size)) delete b.size;
+  list.custom = custom || list.custom; Object.assign(list, oldSize(list));
 }
 // BX-S22: apply the person's choice for one field
 export function resolveListConflict(list, cf, keep) {
+  chooseField(list, cf, keep); if (list.sizesRev >= 1) tidySizes(list);
+}
+function chooseField(list, cf, keep) {
   const v = clone(keep === 'remote' ? cf.remote : cf.local) ?? null;
+  if (cf.kind === 'sizeFor') { list.sizeFor[cf.key] = v || ''; return; }
   if (cf.kind === 'settings') { list[cf.field] = v; return; }
   const key = cf.kind === 'boxes' ? 'k' : 'id', x = list[cf.kind].find((y) => y[key] === cf.key);
   if (x) x[cf.field] = v;
@@ -595,7 +785,7 @@ export function resolveListConflict(list, cf, keep) {
 export function localDate(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-export const sheetName = (i, n, d) => `box-labels-90x170-${localDate(d)}-sheet-${i + 1}-of-${n}.png`;
+export const sheetName = (i, n, d, size) => `box-labels-90x170-${localDate(d)}-${size ? `${size}-` : ''}sheet-${i + 1}-of-${n}.png`; // BX-R195
 export const zipName = (d) => `box-labels-90x170-${localDate(d)}.zip`;
 export const listName = (d) => `box-list-${localDate(d)}.json`;
 export const csvName = (d) => `box-list-${localDate(d)}.csv`;

@@ -2,6 +2,16 @@
 
 What changed in each version of [Box Ctrl](https://woodwerd.github.io/box-ctrl/), newest first. Versions are x-numbers while Box Ctrl is a public beta.
 
+## x0.1.22 · 2026-12-29
+- The list of labels scrolls in its own frame, so the buttons and the label preview stay in view. Choosing an icon, a tool or a size opens beside the list, and closing it goes back to the same label.
+- Changing, removing, Undo, syncing and Get boxes keep your place in the list. Reopening Box Ctrl goes back to the label you were on.
+- A small iPad and a phone get a layout of their own: less-used buttons sit under More, and a phone shows one line per label until you tap it.
+- Labels can have different sizes. Set one for boxes, one for drawers and one for drawer sides, and give any label its own. Save up to 12 sizes of your own, and name one now to measure later.
+- Change several sets the size or quantity of many labels at once, with one Undo.
+- Label Print puts one size on a sheet, lists the sizes in use, and lets you leave one out. Sheet names say the size.
+- The spreadsheet and the template have a Label size column.
+- Fixed: a change to a group colour or a print setting made after a sync now goes up with the next one, not the next time you open Box Ctrl.
+
 ## x0.1.21 · 2026-12-28
 - The page's title says what the tool is for, so searches can find it.
 

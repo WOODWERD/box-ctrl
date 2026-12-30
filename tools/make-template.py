@@ -4,15 +4,15 @@ import zipfile
 from xml.sax.saxutils import escape
 
 ROWS = [
-    ["ID", "Name", "Kind", "Contents", "Group", "Icon", "Quantity"],
-    ["BOX-001", "TRIM ROUTER", "Router", "Router · edge guide|Collets", "Power tools", "router", 1],
-    ["BOX-002", "DRIVER SET", "Screwdrivers", "Slotted · Phillips|Bit holder", "Hand tools", "screwdriver", 1],
-    ["BOX-003", "SANDING DISCS", "Abrasives", "Discs 150 mm|P80 – P400", "Consumables", "abrasive", 1],
+    ["ID", "Name", "Kind", "Contents", "Group", "Icon", "Quantity", "Label size"],
+    ["BOX-001", "TRIM ROUTER", "Router", "Router · edge guide|Collets", "Power tools", "router", 1, ""],
+    ["BOX-002", "DRIVER SET", "Screwdrivers", "Slotted · Phillips|Bit holder", "Hand tools", "screwdriver", 1, ""],
+    ["BOX-003", "SANDING DISCS", "Abrasives", "Discs 150 mm|P80 – P400", "Consumables", "abrasive", 1, "Systainer³ S card"],
 ]
 
 
 def cell(col, row, value):
-    ref = f"{'ABCDEFG'[col]}{row}"
+    ref = f"{'ABCDEFGH'[col]}{row}"
     if isinstance(value, int):
         return f'<c r="{ref}"><v>{value}</v></c>'
     return f'<c r="{ref}" t="inlineStr"><is><t>{escape(value)}</t></is></c>'
