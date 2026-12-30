@@ -444,7 +444,7 @@ test('BX-A102 All tools sorts the tools into the toolkit\'s six jobs and marks B
   for (const page of ['index.html', 'guide.html']) {
     const html = readFileSync(new URL(`../site/${page}`, import.meta.url), 'utf8');
     const menu = html.slice(html.indexOf('<div class="toolmenu'), html.indexOf('</details>', html.indexOf('<div class="toolmenu')));
-    assert.deepEqual([...menu.matchAll(/<h2>([^<]+)/g)].map((m) => m[1]), ['Track it', 'Label it', 'Print it', 'Review it', 'Control it', 'Plan it']);
+    assert.deepEqual([...menu.matchAll(/<h2>([^<]+)/g)].map((m) => m[1]), ['Track it', 'Label it', 'Print it', 'Review it', 'Control it', 'Plan it', 'Know it']);
     const label = menu.slice(menu.indexOf('<h2>Label it'), menu.indexOf('<h2>Print it'));
     assert.deepEqual([...label.matchAll(/<b>([^<]+)/g)].map((m) => m[1]), ['Box Ctrl', 'Bin Ctrl', 'File Ctrl', 'Cable Ctrl', 'Icon Ctrl']);
     assert.deepEqual([...menu.matchAll(/aria-current="page"><b>([^<]+)/g)].map((m) => m[1]), ['Box Ctrl']);

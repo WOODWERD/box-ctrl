@@ -2,6 +2,9 @@
 
 What changed in each version of [Box Ctrl](https://woodwerd.github.io/box-ctrl/), newest first. Versions are x-numbers while Box Ctrl is a public beta.
 
+## x0.1.23 · 2026-12-29
+- Know Tools moved to Know it, a new group in the All WOODWERD tools menu.
+
 ## x0.1.22 · 2026-12-29
 - The list of labels scrolls in its own frame, so the buttons and the label preview stay in view. Choosing an icon, a tool or a size opens beside the list, and closing it goes back to the same label.
 - Changing, removing, Undo, syncing and Get boxes keep your place in the list. Reopening Box Ctrl goes back to the label you were on.
